@@ -1,0 +1,23 @@
+name: hoco_ew85
+description: Companion controller app for Hoco EW85 (JieLi AC7003) TWS earbuds — ANC, Pop-up, 10-band EQ, Touch Controls, Find Earbuds, Game Mode.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_blue_plus: ^1.35.5
+  permission_handler: ^11.3.1
+  shared_preferences: ^2.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
