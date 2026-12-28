@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../protocol/jieli_adv_parser.dart';
@@ -27,7 +29,15 @@ class _BleScanSheetState extends State<BleScanSheet> {
       animation: widget.controller,
       builder: (context, _) {
         final items = widget.controller.discoveredDevices.values.toList()
-          ..sort((a, b) => b.rssi.compareTo(a.rssi));
+          ..sort((a, b) {
+            final aHoco = _isHoco(a) ? 1 : 0;
+            final bHoco = _isHoco(b) ? 1 : 0;
+            if (aHoco != bHoco) return bHoco.compareTo(aHoco);
+            if (a.isSystemPaired != b.isSystemPaired) {
+              return a.isSystemPaired ? -1 : 1;
+            }
+            return b.rssi.compareTo(a.rssi);
+          });
         final scanning = widget.controller.phase == ConnectionPhase.scanning;
 
         return Container(
@@ -82,15 +92,33 @@ class _BleScanSheetState extends State<BleScanSheet> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Mở nắp hộp sạc Hoco EW85 hoặc kết nối Bluetooth trước rồi chọn thiết bị bên dưới.',
-                    style: TextStyle(fontSize: 12.5, color: Colors.white60),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF00D2FF).withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: const Color(0xFF00D2FF).withOpacity(0.24)),
+                  ),
+                  child: const Text(
+                    'Mẹo: Hãy kết nối "Hoco EW85" trong Cài đặt Bluetooth của điện thoại trước, sau đó chọn thiết bị trong danh sách bên dưới.',
+                    style: TextStyle(fontSize: 12, color: Colors.white70),
                   ),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'Hiện tất cả thiết bị BLE (kể cả không tên)',
+                    style: TextStyle(fontSize: 12.5, color: Colors.white70),
+                  ),
+                  value: widget.controller.showAllBleDevices,
+                  activeColor: const Color(0xFF00D2FF),
+                  onChanged: widget.controller.setShowAllBleDevices,
+                ),
                 if (widget.controller.statusError != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
@@ -101,13 +129,13 @@ class _BleScanSheetState extends State<BleScanSheet> {
                     child: Text(
                       widget.controller.statusError!,
                       style: const TextStyle(
-                          fontSize: 12.5, color: Color(0xFFFCA5A5)),
+                          fontSize: 12, color: Color(0xFFFCA5A5)),
                     ),
                   ),
                 ],
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 320),
+                  constraints: const BoxConstraints(maxHeight: 330),
                   child: items.isEmpty
                       ? Padding(
                           padding: const EdgeInsets.symmetric(vertical: 28),
@@ -119,8 +147,8 @@ class _BleScanSheetState extends State<BleScanSheet> {
                               const SizedBox(height: 10),
                               Text(
                                 scanning
-                                    ? 'Đang quét các thiết bị BLE xung quanh...'
-                                    : 'Chưa thấy thiết bị nào. Hãy thử bật Demo hoặc quét lại.',
+                                    ? 'Đang quét thiết bị đã ghép đôi & BLE...'
+                                    : 'Chưa thấy thiết bị nào. Thử bật "Hiện tất cả BLE" hoặc mở nắp hộp sạc rồi bấm Quét lại.',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(color: Colors.white54),
                               ),
@@ -134,30 +162,34 @@ class _BleScanSheetState extends State<BleScanSheet> {
                               const SizedBox(height: 8),
                           itemBuilder: (context, index) {
                             final d = items[index];
-                            final isHoco = JieliAdvPacket.isPotentialEw85(
-                              advName: d.name,
-                              manufacturerData: const {},
-                              serviceUuids: const [],
-                            );
+                            final isHoco = _isHoco(d);
                             return ListTile(
                               tileColor: Colors.white.withOpacity(0.05),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16),
                                 side: BorderSide(
                                   color: isHoco
-                                      ? const Color(0xFF00D2FF).withOpacity(0.4)
-                                      : Colors.white10,
+                                      ? const Color(0xFF00D2FF).withOpacity(0.45)
+                                      : d.isSystemPaired
+                                          ? const Color(0xFF10B981)
+                                              .withOpacity(0.35)
+                                          : Colors.white10,
                                 ),
                               ),
                               leading: CircleAvatar(
                                 backgroundColor: isHoco
                                     ? const Color(0xFF00D2FF).withOpacity(0.2)
-                                    : Colors.white10,
+                                    : d.isSystemPaired
+                                        ? const Color(0xFF10B981)
+                                            .withOpacity(0.18)
+                                        : Colors.white10,
                                 child: Icon(
                                   Icons.earbuds_rounded,
                                   color: isHoco
                                       ? const Color(0xFF00D2FF)
-                                      : Colors.white70,
+                                      : d.isSystemPaired
+                                          ? const Color(0xFF10B981)
+                                          : Colors.white70,
                                 ),
                               ),
                               title: Text(
@@ -170,23 +202,36 @@ class _BleScanSheetState extends State<BleScanSheet> {
                               subtitle: Text(
                                 _subtitleFor(d),
                                 style: const TextStyle(
-                                    fontSize: 12, color: Colors.white60),
+                                    fontSize: 11.5, color: Colors.white60),
                               ),
-                              trailing: FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFF00D2FF),
-                                  foregroundColor: const Color(0xFF0B0F19),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14),
-                                ),
-                                onPressed: () async {
-                                  Navigator.pop(context);
-                                  await widget.controller.connectToDevice(
-                                    d.device,
-                                    displayName: d.name,
-                                  );
-                                },
-                                child: const Text('Kết nối'),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (Platform.isAndroid && !d.isSystemPaired)
+                                    IconButton(
+                                      tooltip: 'Pair hệ thống',
+                                      icon: const Icon(Icons.link_rounded,
+                                          color: Colors.white70, size: 20),
+                                      onPressed: () => widget.controller
+                                          .pairAndConnectAndroid(d.device),
+                                    ),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFF00D2FF),
+                                      foregroundColor: const Color(0xFF0B0F19),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14),
+                                    ),
+                                    onPressed: () async {
+                                      Navigator.pop(context);
+                                      await widget.controller.connectToDevice(
+                                        d.device,
+                                        displayName: d.name,
+                                      );
+                                    },
+                                    child: const Text('Kết nối'),
+                                  ),
+                                ],
                               ),
                             );
                           },
@@ -200,12 +245,21 @@ class _BleScanSheetState extends State<BleScanSheet> {
     );
   }
 
+  bool _isHoco(DiscoveredEw85 d) {
+    return JieliAdvPacket.isPotentialEw85(
+      advName: d.name,
+      manufacturerData: const {},
+      serviceUuids: const [],
+    );
+  }
+
   String _subtitleFor(DiscoveredEw85 d) {
+    final prefix = d.isSystemPaired ? 'Đã ghép đôi • ' : '';
     final adv = d.adv;
     if (adv != null &&
         (adv.leftBattery != null || adv.rightBattery != null)) {
-      return 'L ${adv.leftBattery?.level ?? '--'}% • R ${adv.rightBattery?.level ?? '--'}% • Case ${adv.caseBattery?.level ?? '--'}% (${d.rssi} dBm)';
+      return '${prefix}L ${adv.leftBattery?.level ?? '--'}% • R ${adv.rightBattery?.level ?? '--'}% • Case ${adv.caseBattery?.level ?? '--'}% (${d.rssi} dBm)';
     }
-    return '${d.device.remoteId.str} • ${d.rssi} dBm';
+    return '$prefix${d.device.remoteId.str} • ${d.rssi} dBm';
   }
 }
