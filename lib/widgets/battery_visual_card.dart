@@ -123,18 +123,18 @@ class BatteryVisualCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           SizedBox(
-            height: 112,
+            height: 96,
             child: CustomPaint(
-              size: const Size(240, 112),
+              size: const Size(220, 96),
               painter: Ew85IllustrationPainter(
                 isConnected: ready,
                 caseCharging: s.caseBattery?.isCharging ?? false,
               ),
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(

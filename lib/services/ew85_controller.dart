@@ -527,10 +527,15 @@ class Ew85Controller extends ChangeNotifier {
       );
       discoveredDevices[id] = item;
 
+      final matchesAudioRoute = paired &&
+          activeAudioRouteName != null &&
+          activeAudioRouteName!.isNotEmpty &&
+          advName.toLowerCase() == activeAudioRouteName!.toLowerCase();
+
       if (_autoConnectOnMatch &&
           !_autoTriggered &&
           phase != ConnectionPhase.connected &&
-          (id == savedDeviceId || isEw85)) {
+          (id == savedDeviceId || isEw85 || matchesAudioRoute)) {
         _autoTriggered = true;
         connectToDeviceId(id, displayName: item.name, silentOnFail: true);
         return;
