@@ -293,7 +293,7 @@ class JieliAndroidBleBridge(
                         activeGatt = null
                         connectViaSpp(dev)
                     } else {
-                        emit(mapOf("type": "error", "message" to "discoverServices failed: $status"))
+                        emit(mapOf("type" to "error", "message" to "discoverServices failed: $status"))
                     }
                     return
                 }
