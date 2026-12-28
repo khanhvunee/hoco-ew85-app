@@ -53,6 +53,40 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
         super.init()
         eventChannel.setStreamHandler(self)
         methodChannel.setMethodCallHandler(handleCall)
+        configureAudioObserver()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    private func configureAudioObserver() {
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAudioRouteChange),
+            name: AVAudioSession.routeChangeNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleAudioRouteChange(_ note: Notification) {
+        let route = currentBluetoothAudioOutput()
+        emit([
+            "type": "audioRoute",
+            "name": route?.name ?? "",
+            "id": route?.uid ?? "",
+        ])
+    }
+
+    private func currentBluetoothAudioOutput() -> (name: String, uid: String)? {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        guard let btOut = outputs.first(where: {
+            $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE
+        }) else {
+            return nil
+        }
+        return (btOut.portName, btOut.uid)
     }
 
     func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
@@ -77,11 +111,13 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
         case "getAdapterState":
             result(stateString(central.state))
         case "getAudioRouteName":
-            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-            let btOut = outputs.first {
-                $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE
+            result(currentBluetoothAudioOutput()?.name)
+        case "getActiveAudioDevice":
+            if let route = currentBluetoothAudioOutput() {
+                result(["name": route.name, "id": route.uid])
+            } else {
+                result(nil)
             }
-            result(btOut?.portName)
         case "startScan":
             startScan()
             result(true)
@@ -137,15 +173,19 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
         }
         pendingScanAfterPowerOn = false
 
-        // 1. Register for GATT over BR/EDR connection events (critical for iOS Classic-paired TWS like Hoco EW85)
+        let activeName = currentBluetoothAudioOutput()?.name.lowercased()
+
+        // 1. Register for GATT over BR/EDR connection events
         central.registerForConnectionEvents(options: [
             CBConnectionEventMatchingOption.serviceUUIDs: bridgeServiceUUIDs,
         ])
 
-        // 2. Retrieve already-connected peripherals exposing any matching service
+        // 2. Retrieve already-connected GATT peripherals
         let connected = central.retrieveConnectedPeripherals(withServices: bridgeServiceUUIDs)
         for p in connected {
-            cacheAndEmitPeripheral(p, rssi: -40, paired: true, advData: [:])
+            let isAudio = activeName != nil && !(p.name ?? "").isEmpty &&
+                (p.name ?? "").lowercased() == activeName
+            cacheAndEmitPeripheral(p, rssi: -36, paired: true, isActiveAudio: isAudio, advData: [:])
         }
 
         // 3. Scan for advertising BLE devices
@@ -168,7 +208,7 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
             target = central.retrievePeripherals(withIdentifiers: [uuid]).first
         }
         guard let peripheral = target else {
-            emit(["type": "error", "message": "Không tìm thấy thiết bị UUID \(id)"])
+            emit(["type": "error", "message": "Không tìm thấy thiết bị BLE tương ứng (\(id))"])
             return
         }
 
@@ -211,6 +251,7 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
         _ peripheral: CBPeripheral,
         rssi: Int,
         paired: Bool,
+        isActiveAudio: Bool,
         advData: [String: Any]
     ) {
         let id = peripheral.identifier.uuidString
@@ -231,12 +272,21 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
             svcUuids = uuids.map { $0.uuidString }
         }
 
+        let activeName = currentBluetoothAudioOutput()?.name.lowercased()
+        let lowerLocal = localName.lowercased()
+        let nameMatches = activeName != nil && !lowerLocal.isEmpty &&
+            (lowerLocal == activeName! ||
+             (lowerLocal.count >= 4 && activeName!.contains(lowerLocal)) ||
+             (activeName!.count >= 4 && lowerLocal.contains(activeName!)))
+        let matchesAudio = isActiveAudio || nameMatches
+
         emit([
             "type": "deviceFound",
             "id": id,
             "name": localName,
             "rssi": rssi,
             "paired": paired,
+            "isActiveAudio": matchesAudio,
             "mfgCompanyId": mfgCompanyId,
             "mfgBytes": mfgBytes,
             "serviceUuids": svcUuids,
@@ -263,7 +313,7 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
         for peripheral: CBPeripheral
     ) {
         if event == .peerConnected {
-            cacheAndEmitPeripheral(peripheral, rssi: -38, paired: true, advData: [:])
+            cacheAndEmitPeripheral(peripheral, rssi: -36, paired: true, isActiveAudio: true, advData: [:])
         }
     }
 
@@ -275,7 +325,7 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
     ) {
         let r = RSSI.intValue
         if r == 127 { return }
-        cacheAndEmitPeripheral(peripheral, rssi: r, paired: false, advData: advertisementData)
+        cacheAndEmitPeripheral(peripheral, rssi: r, paired: false, isActiveAudio: false, advData: advertisementData)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -333,7 +383,6 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
             svcDescriptions.append("\(s.uuid.uuidString)[\(cs)]")
         }
 
-        // 1. Standard JieLi AE00 -> AE01 / AE02
         for s in services where s.uuid.uuidString.lowercased().contains("ae00") {
             for c in s.characteristics ?? [] {
                 let cu = c.uuid.uuidString.lowercased()
@@ -342,7 +391,6 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
             }
         }
 
-        // 2. Alternative vendor audio services
         if writeChar == nil || notifyChar == nil {
             let preferred = ["ae30", "fe00", "ff00", "ffe0", "fd00"]
             for s in services {
@@ -363,7 +411,6 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
             }
         }
 
-        // 3. Fallback non-SIG
         if writeChar == nil || notifyChar == nil {
             for s in services {
                 let su = s.uuid.uuidString.lowercased()

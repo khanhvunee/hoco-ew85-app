@@ -22,17 +22,27 @@ class AetherAudioApp extends StatefulWidget {
   State<AetherAudioApp> createState() => _AetherAudioAppState();
 }
 
-class _AetherAudioAppState extends State<AetherAudioApp> {
+class _AetherAudioAppState extends State<AetherAudioApp>
+    with WidgetsBindingObserver {
   late final Ew85Controller _controller;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = Ew85Controller();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _controller.onAppResumed();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }

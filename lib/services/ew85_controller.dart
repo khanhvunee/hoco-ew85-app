@@ -26,6 +26,7 @@ class DiscoveredEw85 {
   final JieliAdvPacket? adv;
   final DateTime lastSeen;
   final bool isSystemPaired;
+  final bool isActiveAudio;
   final int mfgCompanyId;
 
   const DiscoveredEw85({
@@ -35,6 +36,7 @@ class DiscoveredEw85 {
     this.adv,
     required this.lastSeen,
     this.isSystemPaired = false,
+    this.isActiveAudio = false,
     this.mfgCompanyId = 0,
   });
 }
@@ -305,6 +307,15 @@ class Ew85Controller extends ChangeNotifier {
     return await _method.invokeMethod<String>('getAdapterState') ?? 'unknown';
   }
 
+  Future<void> onAppResumed() async {
+    if (!demoMode &&
+        autoConnectEnabled &&
+        phase == ConnectionPhase.disconnected &&
+        !isAutoConnecting) {
+      await autoConnectOnLaunch();
+    }
+  }
+
   Future<void> autoConnectOnLaunch() async {
     if (phase == ConnectionPhase.connected || isAutoConnecting) return;
     isAutoConnecting = true;
@@ -316,6 +327,23 @@ class Ew85Controller extends ChangeNotifier {
 
       final st = await _waitAdapterReady();
       if (st != 'on') return;
+
+      // 1. Detect whichever Bluetooth device is currently playing audio
+      try {
+        final active =
+            await _method.invokeMapMethod<String, dynamic>('getActiveAudioDevice');
+        if (active != null) {
+          final aName = active['name'] as String? ?? '';
+          final aId = active['id'] as String? ?? '';
+          if (aName.isNotEmpty) activeAudioRouteName = aName;
+          _log('INFO', 'Đang phát âm thanh qua: $aName ($aId)');
+          // On Android aId is the Bluetooth MAC address -> connect immediately!
+          if (Platform.isAndroid && aId.contains(':')) {
+            await connectToDeviceId(aId, displayName: aName, silentOnFail: true);
+            if (phase == ConnectionPhase.connected) return;
+          }
+        }
+      } catch (_) {}
 
       if (savedDeviceId != null && savedDeviceId!.isNotEmpty) {
         _log('INFO', 'Tự kết nối thiết bị đã lưu: $savedDeviceId');
@@ -445,6 +473,19 @@ class Ew85Controller extends ChangeNotifier {
     final type = map['type'] as String?;
 
     switch (type) {
+      case 'audioRoute':
+        final routeName = map['name'] as String? ?? '';
+        activeAudioRouteName = routeName.isNotEmpty ? routeName : null;
+        if (routeName.isNotEmpty &&
+            phase == ConnectionPhase.disconnected &&
+            autoConnectEnabled &&
+            !demoMode) {
+          _log('INFO', 'Phát hiện âm thanh qua $routeName — tự động kết nối...');
+          autoConnectOnLaunch();
+        }
+        notifyListeners();
+        break;
+
       case 'adapterState':
         final st = map['state'] as String? ?? 'unknown';
         _log('INFO', 'Bluetooth state: $st');
@@ -494,6 +535,7 @@ class Ew85Controller extends ChangeNotifier {
     final advName = map['name'] as String? ?? '';
     final rssi = (map['rssi'] as num?)?.toInt() ?? -60;
     final paired = map['paired'] as bool? ?? false;
+    final isActiveAudio = map['isActiveAudio'] as bool? ?? false;
     final companyId = (map['mfgCompanyId'] as num?)?.toInt() ?? 0;
     final mfgBytes = (map['mfgBytes'] as List?)?.cast<int>() ?? const <int>[];
     final uuids = (map['serviceUuids'] as List?)?.cast<String>() ?? const <String>[];
@@ -512,6 +554,7 @@ class Ew85Controller extends ChangeNotifier {
     final existing = discoveredDevices[id];
     if (isEw85 ||
         paired ||
+        isActiveAudio ||
         showAllBleDevices ||
         (rssi > -92 && advName.isNotEmpty) ||
         existing != null) {
@@ -533,19 +576,28 @@ class Ew85Controller extends ChangeNotifier {
         adv: parsedAdv ?? existing?.adv,
         lastSeen: DateTime.now(),
         isSystemPaired: paired || (existing?.isSystemPaired ?? false),
+        isActiveAudio: isActiveAudio || (existing?.isActiveAudio ?? false),
         mfgCompanyId: companyId != 0 ? companyId : (existing?.mfgCompanyId ?? 0),
       );
       discoveredDevices[id] = item;
 
-      final matchesAudioRoute = paired &&
-          activeAudioRouteName != null &&
+      bool nameMatchesAudio = false;
+      if (activeAudioRouteName != null &&
           activeAudioRouteName!.isNotEmpty &&
-          advName.toLowerCase() == activeAudioRouteName!.toLowerCase();
+          advName.isNotEmpty) {
+        final aLower = activeAudioRouteName!.toLowerCase();
+        final nLower = advName.toLowerCase();
+        nameMatchesAudio = nLower == aLower ||
+            (nLower.length >= 4 && aLower.contains(nLower)) ||
+            (aLower.length >= 4 && nLower.contains(aLower));
+      }
+
+      final matchesAudioRoute = isActiveAudio || nameMatchesAudio;
 
       if (_autoConnectOnMatch &&
           !_autoTriggered &&
           phase != ConnectionPhase.connected &&
-          (id == savedDeviceId || isEw85 || matchesAudioRoute)) {
+          (matchesAudioRoute || id == savedDeviceId || isEw85)) {
         _autoTriggered = true;
         connectToDeviceId(id, displayName: item.name, silentOnFail: true);
         return;

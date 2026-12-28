@@ -30,6 +30,9 @@ class _BleScanSheetState extends State<BleScanSheet> {
       builder: (context, _) {
         final items = widget.controller.discoveredDevices.values.toList()
           ..sort((a, b) {
+            if (a.isActiveAudio != b.isActiveAudio) {
+              return a.isActiveAudio ? -1 : 1;
+            }
             final aHoco = _isPreferred(a) ? 1 : 0;
             final bHoco = _isPreferred(b) ? 1 : 0;
             if (aHoco != bHoco) return bHoco.compareTo(aHoco);
@@ -253,7 +256,11 @@ class _BleScanSheetState extends State<BleScanSheet> {
   }
 
   String _subtitleFor(DiscoveredEw85 d) {
-    final prefix = d.isSystemPaired ? 'Đã ghép đôi • ' : '';
+    final prefix = d.isActiveAudio
+        ? 'Đang phát âm thanh • '
+        : d.isSystemPaired
+            ? 'Đã ghép đôi • '
+            : '';
     final mfg = d.mfgCompanyId != 0
         ? '0x${d.mfgCompanyId.toRadixString(16).toUpperCase().padLeft(4, '0')} • '
         : '';

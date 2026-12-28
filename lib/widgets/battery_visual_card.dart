@@ -89,7 +89,9 @@ class BatteryVisualCard extends StatelessWidget {
                     Text(
                       s.pid != null
                           ? 'Bluetooth Audio • ID 0x${s.pid!.toRadixString(16).toUpperCase().padLeft(4, '0')}'
-                          : 'Bluetooth 5.4 Audio',
+                          : (controller.activeAudioRouteName != null && !connected
+                              ? 'Âm thanh đang phát: ${controller.activeAudioRouteName}'
+                              : 'Bluetooth 5.4 Audio'),
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFF9CA3AF),

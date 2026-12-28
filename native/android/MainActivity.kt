@@ -116,7 +116,18 @@ class JieliAndroidBleBridge(
                 result.success(state)
             }
             "getAudioRouteName" -> {
-                result.success(null)
+                queryActiveAudioDevice { dev ->
+                    result.success(dev?.name)
+                }
+            }
+            "getActiveAudioDevice" -> {
+                queryActiveAudioDevice { dev ->
+                    if (dev != null) {
+                        result.success(mapOf("id" to dev.address, "name" to (dev.name ?: "")))
+                    } else {
+                        result.success(null)
+                    }
+                }
             }
             "startScan" -> {
                 startScan()
@@ -161,9 +172,69 @@ class JieliAndroidBleBridge(
     }
 
     @SuppressLint("MissingPermission")
+    private fun queryActiveAudioDevice(callback: (BluetoothDevice?) -> Unit) {
+        val adapter = btAdapter
+        if (adapter == null || !adapter.isEnabled || !hasConnectPermission()) {
+            callback(null)
+            return
+        }
+        try {
+            adapter.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                    val active = try {
+                        proxy.connectedDevices.firstOrNull()
+                    } catch (_: Exception) {
+                        null
+                    }
+                    adapter.closeProfileProxy(profile, proxy)
+                    if (active != null) {
+                        callback(active)
+                    } else {
+                        adapter.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
+                            override fun onServiceConnected(p2: Int, proxy2: BluetoothProfile) {
+                                val hfp = try {
+                                    proxy2.connectedDevices.firstOrNull()
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                adapter.closeProfileProxy(p2, proxy2)
+                                callback(hfp)
+                            }
+                            override fun onServiceDisconnected(p2: Int) {}
+                        }, BluetoothProfile.HEADSET)
+                    }
+                }
+
+                override fun onServiceDisconnected(profile: Int) {}
+            }, BluetoothProfile.A2DP)
+        } catch (_: Exception) {
+            callback(null)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     private fun startScan() {
         val adapter = btAdapter ?: return
         if (!adapter.isEnabled) return
+
+        // 0. Emit active A2DP / HFP audio device immediately
+        queryActiveAudioDevice { dev ->
+            if (dev != null) {
+                emit(
+                    mapOf(
+                        "type" to "deviceFound",
+                        "id" to dev.address,
+                        "name" to (dev.name ?: ""),
+                        "rssi" to -35,
+                        "paired" to true,
+                        "isActiveAudio" to true,
+                        "mfgCompanyId" to 0,
+                        "mfgBytes" to emptyList<Int>(),
+                        "serviceUuids" to emptyList<String>(),
+                    )
+                )
+            }
+        }
 
         // 1. Emit bonded devices immediately (Classic + Dual-mode + BLE)
         if (hasConnectPermission()) {
