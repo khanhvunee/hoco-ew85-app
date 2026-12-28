@@ -215,7 +215,8 @@ final class JieliIosBleBridge: NSObject, FlutterStreamHandler, CBCentralManagerD
     ) {
         let id = peripheral.identifier.uuidString
         peripherals[id] = peripheral
-        let localName = (advData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
+        let advName = (advData[CBAdvertisementDataLocalNameKey] as? String) ?? ""
+        let localName = !advName.isEmpty ? advName : (peripheral.name ?? "")
 
         var mfgCompanyId = 0
         var mfgBytes: [Int] = []

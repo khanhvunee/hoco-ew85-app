@@ -2,15 +2,15 @@ import 'dart:typed_data';
 
 import 'jieli_rcsp.dart';
 
-/// Parsed JieLi TWS BLE advertising payload (`JLTwsAdv`) used for
-/// instant AirPods-style Connection Pop-up when opening the EW85 case.
+/// Parsed JieLi TWS (`0x05D6`) or Apple Proximity Pairing (`0x004C` type `0x07`)
+/// BLE advertising payload used for instant Connection Pop-ups.
 class JieliAdvPacket {
   final int companyId;
   final int uid;
   final int pid;
   final int deviceType;
   final int version;
-  final int status; // 0: hide, 1: unbonded/pairable, 2: connected, 3: reconnecting, 4: pairing
+  final int status;
   final BatterySlot? leftBattery;
   final BatterySlot? rightBattery;
   final BatterySlot? caseBattery;
@@ -33,7 +33,10 @@ class JieliAdvPacket {
     this.needAuth = true,
   });
 
-  /// Returns true if the earbud name or manufacturer data matches Hoco EW85 / JieLi TWS.
+  bool get isAppleProximitySpoof => companyId == 0x004C;
+
+  /// Returns true if the earbud name, service UUIDs, or manufacturer data
+  /// match Hoco EW85, JieLi TWS, or AirPods-protocol TWS pop-ups.
   static bool isPotentialEw85({
     required String advName,
     required Map<int, List<int>> manufacturerData,
@@ -47,7 +50,8 @@ class JieliAdvPacket {
       return true;
     }
     for (final uuid in serviceUuids) {
-      if (uuid.toLowerCase().contains('ae00')) return true;
+      final u = uuid.toLowerCase();
+      if (u.contains('ae00') || u.contains('ae30')) return true;
     }
     for (final entry in manufacturerData.entries) {
       if (parse(entry.key, entry.value) != null) return true;
@@ -55,13 +59,13 @@ class JieliAdvPacket {
     return false;
   }
 
-  /// Parses JieLi TWS manufacturer-specific BLE advertising bytes.
-  ///
-  /// Standard JieLi company ID is `0x05D6` (or custom vendor IDs using the
-  /// JieLi ADV layout: `[UID(2)] [PID(2)] [Type|Ver(1)] [EDR(6)] [Status(1)] [L(1)] [R(1)] [Box(1)] [Seq(1)] ...`).
+  /// Parses JieLi TWS (`0x05D6` / `0x574C`) OR Apple Proximity Pairing (`0x004C` type `0x07`)
+  /// BLE manufacturer-specific advertising bytes.
   static JieliAdvPacket? parse(int companyId, List<int> data) {
-    // Check known JieLi company ID or valid JieLi TWS packet length >= 16 bytes
-    // with deviceType == 2 (TWS) or 3 (Headset)
+    if (companyId == 0x004C) {
+      return _parseAppleProximity(data);
+    }
+
     if (data.length < 15) return null;
     final bytes = Uint8List.fromList(data);
     final bd = ByteData.sublistView(bytes);
@@ -72,14 +76,11 @@ class JieliAdvPacket {
     final deviceType = (typeVer >> 4) & 0x0F;
     final version = typeVer & 0x0F;
 
-    // Validate typical JieLi TWS packet signatures:
-    // Company ID 0x05D6 (Zhuhai JieLi) OR deviceType == 2 (TWS) with valid battery <= 100
     final isJieliCompany = companyId == 0x05D6 || companyId == 0x574C;
     if (!isJieliCompany && deviceType != 2) {
       return null;
     }
 
-    // EDR MAC: bytes 5..10
     final edrParts = bytes
         .sublist(5, 11)
         .reversed
@@ -109,6 +110,42 @@ class JieliAdvPacket {
       caseBattery: box,
       seq: seq,
       edrMac: edrMac,
+    );
+  }
+
+  /// Parses Apple Continuity Proximity Pairing (`0x004C` -> `0x07 0x19 ...`)
+  /// commonly used by Hoco / JieLi earbuds for iOS Pop-up animations.
+  static JieliAdvPacket? _parseAppleProximity(List<int> data) {
+    if (data.length < 9 || data[0] != 0x07 || data[1] < 0x13) {
+      return null;
+    }
+    final pid = data[3] | (data[4] << 8);
+    final statusByte = data[5];
+    final podsBat = data[6];
+    final caseAndCharge = data[7];
+
+    // Nibbles 0..10 represent 0%..100%; 15 (0xF) means disconnected/unknown.
+    final rawL = (podsBat >> 4) & 0x0F;
+    final rawR = podsBat & 0x0F;
+    final rawC = caseAndCharge & 0x0F;
+    final chgFlags = (caseAndCharge >> 4) & 0x07;
+
+    BatterySlot? toSlot(int nibble, bool charging) {
+      if (nibble > 10) return null;
+      return BatterySlot(level: (nibble * 10).clamp(0, 100), isCharging: charging);
+    }
+
+    return JieliAdvPacket(
+      companyId: 0x004C,
+      uid: 0x004C,
+      pid: pid,
+      deviceType: 2,
+      version: 1,
+      status: statusByte == 0 ? 1 : statusByte,
+      leftBattery: toSlot(rawL, (chgFlags & 0x01) != 0),
+      rightBattery: toSlot(rawR, (chgFlags & 0x02) != 0),
+      caseBattery: toSlot(rawC, (chgFlags & 0x04) != 0),
+      seq: data.length > 8 ? data[8] : 0,
     );
   }
 

@@ -98,5 +98,21 @@ void main() {
       expect(parsed.caseBattery?.level, 70);
       expect(parsed.seq, 3);
     });
+
+    test('parses Apple 0x004C Proximity Pairing packet for Pop-up', () {
+      final applePayload = [
+        0x07, 0x19, 0x01, 0x02, 0x20, 0x01,
+        0x98, // L=90%, R=80%
+        0x27, // R charging (bit 1), case=70%
+        0x04,
+      ];
+      final parsed = JieliAdvPacket.parse(0x004C, applePayload);
+      expect(parsed, isNotNull);
+      expect(parsed!.isAppleProximitySpoof, isTrue);
+      expect(parsed.leftBattery?.level, 90);
+      expect(parsed.rightBattery?.level, 80);
+      expect(parsed.rightBattery?.isCharging, isTrue);
+      expect(parsed.caseBattery?.level, 70);
+    });
   });
 }

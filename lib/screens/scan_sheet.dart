@@ -244,6 +244,7 @@ class _BleScanSheetState extends State<BleScanSheet> {
   }
 
   bool _isPreferred(DiscoveredEw85 d) {
+    if (d.adv != null || d.mfgCompanyId == 0x05D6) return true;
     return JieliAdvPacket.isPotentialEw85(
       advName: d.name,
       manufacturerData: const {},
@@ -253,11 +254,14 @@ class _BleScanSheetState extends State<BleScanSheet> {
 
   String _subtitleFor(DiscoveredEw85 d) {
     final prefix = d.isSystemPaired ? 'Đã ghép đôi • ' : '';
+    final mfg = d.mfgCompanyId != 0
+        ? '0x${d.mfgCompanyId.toRadixString(16).toUpperCase().padLeft(4, '0')} • '
+        : '';
     final adv = d.adv;
     if (adv != null &&
         (adv.leftBattery != null || adv.rightBattery != null)) {
       return '${prefix}L ${adv.leftBattery?.level ?? '--'}% • R ${adv.rightBattery?.level ?? '--'}% • Hộp ${adv.caseBattery?.level ?? '--'}% (${d.rssi} dBm)';
     }
-    return '$prefix${d.id} • ${d.rssi} dBm';
+    return '$prefix$mfg${d.id} • ${d.rssi} dBm';
   }
 }

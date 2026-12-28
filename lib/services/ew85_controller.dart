@@ -26,6 +26,7 @@ class DiscoveredEw85 {
   final JieliAdvPacket? adv;
   final DateTime lastSeen;
   final bool isSystemPaired;
+  final int mfgCompanyId;
 
   const DiscoveredEw85({
     required this.id,
@@ -34,6 +35,7 @@ class DiscoveredEw85 {
     this.adv,
     required this.lastSeen,
     this.isSystemPaired = false,
+    this.mfgCompanyId = 0,
   });
 }
 
@@ -94,7 +96,7 @@ class Ew85Controller extends ChangeNotifier {
   bool autoPopupEnabled = true;
   bool autoConnectEnabled = true;
   bool useVendorAncFallback = false;
-  bool showAllBleDevices = false;
+  bool showAllBleDevices = true;
   bool isAutoConnecting = false;
   String? statusError;
   String? savedDeviceId;
@@ -515,7 +517,14 @@ class Ew85Controller extends ChangeNotifier {
         existing != null) {
       final resolvedName = advName.isNotEmpty
           ? advName
-          : (existing?.name ?? (paired ? 'Đã ghép đôi ($id)' : 'BLE ($id)'));
+          : (existing?.name ??
+              (paired
+                  ? 'Đã ghép đôi ($id)'
+                  : (parsedAdv != null
+                      ? (parsedAdv.isAppleProximitySpoof
+                          ? 'Earbuds Pop-up (0x004C)'
+                          : 'JieLi TWS (0x${companyId.toRadixString(16).toUpperCase()})')
+                      : 'BLE (${id.length > 8 ? id.substring(0, 8) : id})')));
 
       final item = DiscoveredEw85(
         id: id,
@@ -524,6 +533,7 @@ class Ew85Controller extends ChangeNotifier {
         adv: parsedAdv ?? existing?.adv,
         lastSeen: DateTime.now(),
         isSystemPaired: paired || (existing?.isSystemPaired ?? false),
+        mfgCompanyId: companyId != 0 ? companyId : (existing?.mfgCompanyId ?? 0),
       );
       discoveredDevices[id] = item;
 
