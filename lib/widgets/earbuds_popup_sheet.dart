@@ -197,7 +197,7 @@ class EarbudsPopupSheet extends StatelessWidget {
                           if (!isConnected && candidate != null) {
                             controller.dismissPopup();
                             await controller.pairAndConnect(
-                              candidate.device,
+                              candidate.id,
                               displayName: candidate.name,
                             );
                           } else {

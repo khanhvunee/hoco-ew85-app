@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +20,7 @@ enum ConnectionPhase {
 }
 
 class DiscoveredEw85 {
-  final BluetoothDevice device;
+  final String id;
   final String name;
   final int rssi;
   final JieliAdvPacket? adv;
@@ -28,7 +28,7 @@ class DiscoveredEw85 {
   final bool isSystemPaired;
 
   const DiscoveredEw85({
-    required this.device,
+    required this.id,
     required this.name,
     required this.rssi,
     this.adv,
@@ -58,6 +58,10 @@ class EqPreset {
 }
 
 class Ew85Controller extends ChangeNotifier {
+  static const MethodChannel _method = MethodChannel('com.aether.audio/ble');
+  static const EventChannel _events =
+      EventChannel('com.aether.audio/ble_events');
+
   static const List<String> eqBandLabels = [
     '31',
     '62',
@@ -95,6 +99,7 @@ class Ew85Controller extends ChangeNotifier {
   String? statusError;
   String? savedDeviceId;
   String? savedDeviceName;
+  String? activeAudioRouteName;
 
   final Ew85DeviceState state = Ew85DeviceState(name: 'Chưa kết nối');
   final Map<String, DiscoveredEw85> discoveredDevices = {};
@@ -104,14 +109,15 @@ class Ew85Controller extends ChangeNotifier {
   String? _lastPopupDeviceId;
   DateTime? _lastPopupShownAt;
 
-  BluetoothDevice? _connectedDevice;
-  BluetoothCharacteristic? _writeChar;
-  BluetoothCharacteristic? _notifyChar;
-  StreamSubscription<List<ScanResult>>? _scanSub;
-  StreamSubscription<BluetoothConnectionState>? _connSub;
-  StreamSubscription<List<int>>? _notifySub;
+  String? _connectedDeviceId;
+  StreamSubscription<dynamic>? _eventSub;
+  Timer? _scanTimer;
   Timer? _pollTimer;
   Timer? _findTimer;
+  Completer<void>? _connectCompleter;
+  bool _autoConnectOnMatch = false;
+  bool _autoTriggered = false;
+  bool _silentConnect = false;
 
   // Auth state
   Uint8List? _authChallenge;
@@ -123,7 +129,6 @@ class Ew85Controller extends ChangeNotifier {
   bool isFindingLeft = false;
   bool isFindingRight = false;
 
-  // Custom EQ saved locally
   List<int> savedCustomEq = List<int>.filled(10, 0);
 
   Ew85Controller() {
@@ -131,10 +136,13 @@ class Ew85Controller extends ChangeNotifier {
   }
 
   bool get isReady => demoMode || phase == ConnectionPhase.connected;
-
-  String? get connectedDeviceId => _connectedDevice?.remoteId.str;
+  String? get connectedDeviceId => _connectedDeviceId;
 
   Future<void> _init() async {
+    _eventSub = _events.receiveBroadcastStream().listen(
+      _onNativeEvent,
+      onError: (Object err) => _log('ERR', 'Native stream: $err'),
+    );
     await _loadPrefs();
     if (!demoMode && autoConnectEnabled) {
       await autoConnectOnLaunch();
@@ -172,11 +180,11 @@ class Ew85Controller extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _savePairedDevice(BluetoothDevice device, String name) async {
-    savedDeviceId = device.remoteId.str;
+  Future<void> _savePairedDevice(String id, String name) async {
+    savedDeviceId = id;
     savedDeviceName = name;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('saved_device_id', savedDeviceId!);
+    await prefs.setString('saved_device_id', id);
     await prefs.setString('saved_device_name', name);
   }
 
@@ -285,21 +293,16 @@ class Ew85Controller extends ChangeNotifier {
     return true;
   }
 
-  Future<BluetoothAdapterState> _waitAdapterReady() async {
-    try {
-      return await FlutterBluePlus.adapterState
-          .where((s) =>
-              s != BluetoothAdapterState.unknown &&
-              s != BluetoothAdapterState.turningOn)
-          .first
-          .timeout(const Duration(seconds: 4));
-    } catch (_) {
-      return await FlutterBluePlus.adapterState.first;
+  Future<String> _waitAdapterReady() async {
+    for (var i = 0; i < 12; i++) {
+      final st =
+          await _method.invokeMethod<String>('getAdapterState') ?? 'unknown';
+      if (st != 'unknown') return st;
+      await Future.delayed(const Duration(milliseconds: 250));
     }
+    return await _method.invokeMethod<String>('getAdapterState') ?? 'unknown';
   }
 
-  /// Automatically reconnects to saved BLE device, paired/system devices,
-  /// or nearby JieLi/Hoco BLE peripherals on app launch.
   Future<void> autoConnectOnLaunch() async {
     if (phase == ConnectionPhase.connected || isAutoConnecting) return;
     isAutoConnecting = true;
@@ -309,103 +312,23 @@ class Ew85Controller extends ChangeNotifier {
       final granted = await ensurePermissions();
       if (!granted) return;
 
-      final adapterState = await _waitAdapterReady();
-      if (adapterState != BluetoothAdapterState.on) return;
+      final st = await _waitAdapterReady();
+      if (st != 'on') return;
 
-      // 1. Try saved peripheral ID directly first (fast path on iOS & Android)
       if (savedDeviceId != null && savedDeviceId!.isNotEmpty) {
-        try {
-          _log('INFO', 'Tự kết nối thiết bị đã lưu: $savedDeviceId');
-          final savedDev = BluetoothDevice.fromId(savedDeviceId!);
-          await connectToDevice(
-            savedDev,
-            displayName: savedDeviceName,
-            silentOnFail: true,
-          );
-          if (phase == ConnectionPhase.connected) return;
-        } catch (e) {
-          _log('INFO', 'Direct saved connect failed: $e');
-        }
-      }
-
-      // 2. Check already-paired / system-connected devices
-      discoveredDevices.clear();
-      await _loadPairedAndSystemDevices();
-      final preferredPaired = discoveredDevices.values.where((d) {
-        if (savedDeviceId != null && d.device.remoteId.str == savedDeviceId) {
-          return true;
-        }
-        return JieliAdvPacket.isPotentialEw85(
-          advName: d.name,
-          manufacturerData: const {},
-          serviceUuids: const [],
-        );
-      }).toList();
-
-      for (final d in preferredPaired) {
-        await connectToDevice(
-          d.device,
-          displayName: d.name,
+        _log('INFO', 'Tự kết nối thiết bị đã lưu: $savedDeviceId');
+        await connectToDeviceId(
+          savedDeviceId!,
+          displayName: savedDeviceName,
           silentOnFail: true,
         );
         if (phase == ConnectionPhase.connected) return;
       }
 
-      // 3. Background scan for up to 8s and auto-connect on match
       await startScan(autoConnectMatch: true, scanSeconds: 8);
     } finally {
       isAutoConnecting = false;
       notifyListeners();
-    }
-  }
-
-  Future<void> _loadPairedAndSystemDevices() async {
-    try {
-      final sys = await FlutterBluePlus.systemDevices([
-        Guid(JieliUuids.serviceAe00),
-        Guid('0000ae30-0000-1000-8000-00805f9b34fb'),
-        Guid('0000fe00-0000-1000-8000-00805f9b34fb'),
-        Guid('0000ff00-0000-1000-8000-00805f9b34fb'),
-        Guid('0000180f-0000-1000-8000-00805f9b34fb'),
-        Guid('0000180a-0000-1000-8000-00805f9b34fb'),
-        Guid('00001800-0000-1000-8000-00805f9b34fb'),
-      ]);
-      for (final d in sys) {
-        final id = d.remoteId.str;
-        final name =
-            d.platformName.isNotEmpty ? d.platformName : 'System BT ($id)';
-        discoveredDevices[id] = DiscoveredEw85(
-          device: d,
-          name: name,
-          rssi: -40,
-          lastSeen: DateTime.now(),
-          isSystemPaired: true,
-        );
-      }
-    } catch (e) {
-      _log('INFO', 'systemDevices: $e');
-    }
-
-    if (Platform.isAndroid) {
-      try {
-        final bonded = await FlutterBluePlus.bondedDevices;
-        for (final d in bonded) {
-          final id = d.remoteId.str;
-          final name =
-              d.platformName.isNotEmpty ? d.platformName : 'Paired BT ($id)';
-          final existing = discoveredDevices[id];
-          discoveredDevices[id] = DiscoveredEw85(
-            device: d,
-            name: name,
-            rssi: existing?.rssi ?? -45,
-            adv: existing?.adv,
-            lastSeen: DateTime.now(),
-            isSystemPaired: true,
-          );
-        }
-      } catch (e) {
-        _log('INFO', 'bondedDevices: $e');
-      }
     }
   }
 
@@ -418,15 +341,17 @@ class Ew85Controller extends ChangeNotifier {
     if (!granted) return;
 
     try {
+      activeAudioRouteName =
+          await _method.invokeMethod<String>('getAudioRouteName');
       final adapterState = await _waitAdapterReady();
-      if (adapterState == BluetoothAdapterState.unauthorized) {
+      if (adapterState == 'unauthorized') {
         statusError =
             'App chưa được cấp quyền Bluetooth. Vào Cài đặt → Quyền riêng tư → Bluetooth để bật.';
         _log('ERR', statusError!);
         notifyListeners();
         return;
       }
-      if (adapterState != BluetoothAdapterState.on) {
+      if (adapterState == 'off') {
         statusError = 'Bluetooth đang tắt. Hãy bật Bluetooth rồi thử lại.';
         _log('ERR', statusError!);
         notifyListeners();
@@ -436,83 +361,17 @@ class Ew85Controller extends ChangeNotifier {
       if (phase == ConnectionPhase.disconnected) {
         phase = ConnectionPhase.scanning;
       }
+      _autoConnectOnMatch = autoConnectMatch;
+      _autoTriggered = false;
       discoveredDevices.clear();
-      await _loadPairedAndSystemDevices();
       notifyListeners();
 
-      var autoTriggered = false;
-      await _scanSub?.cancel();
-      _scanSub = FlutterBluePlus.scanResults.listen((results) {
-        var changed = false;
-        for (final r in results) {
-          final advName = r.advertisementData.advName.isNotEmpty
-              ? r.advertisementData.advName
-              : r.device.platformName;
-          final uuids = r.advertisementData.serviceUuids
-              .map((u) => u.str)
-              .toList();
-          final mfg = r.advertisementData.manufacturerData;
-
-          JieliAdvPacket? parsedAdv;
-          for (final e in mfg.entries) {
-            parsedAdv = JieliAdvPacket.parse(e.key, e.value);
-            if (parsedAdv != null) break;
-          }
-
-          final isEw85 = JieliAdvPacket.isPotentialEw85(
-            advName: advName,
-            manufacturerData: mfg,
-            serviceUuids: uuids,
-          );
-
-          final id = r.device.remoteId.str;
-          final existing = discoveredDevices[id];
-          if (isEw85 ||
-              showAllBleDevices ||
-              (r.rssi > -92 && advName.isNotEmpty) ||
-              existing != null) {
-            final item = DiscoveredEw85(
-              device: r.device,
-              name: advName.isNotEmpty
-                  ? advName
-                  : (existing?.name ?? 'BLE Device ($id)'),
-              rssi: r.rssi,
-              adv: parsedAdv ?? existing?.adv,
-              lastSeen: DateTime.now(),
-              isSystemPaired: existing?.isSystemPaired ?? false,
-            );
-            discoveredDevices[id] = item;
-            changed = true;
-
-            if (autoConnectMatch &&
-                !autoTriggered &&
-                phase != ConnectionPhase.connected &&
-                (id == savedDeviceId || isEw85)) {
-              autoTriggered = true;
-              connectToDevice(
-                r.device,
-                displayName: item.name,
-                silentOnFail: true,
-              );
-              return;
-            }
-
-            if (isEw85 && autoPopupEnabled && !autoConnectMatch) {
-              _maybeShowDiscoveryPopup(item);
-            }
-          }
-        }
-        if (changed) notifyListeners();
-      });
-
-      await FlutterBluePlus.startScan(
-        timeout: Duration(seconds: scanSeconds),
-        androidScanMode: AndroidScanMode.lowLatency,
-      );
+      await _method.invokeMethod('startScan');
+      _scanTimer?.cancel();
+      _scanTimer = Timer(Duration(seconds: scanSeconds), stopScan);
     } catch (e) {
-      statusError = 'Lỗi quét BLE: $e';
+      statusError = 'Lỗi quét Bluetooth: $e';
       _log('ERR', statusError!);
-    } finally {
       if (phase == ConnectionPhase.scanning) {
         phase = ConnectionPhase.disconnected;
         notifyListeners();
@@ -520,9 +379,204 @@ class Ew85Controller extends ChangeNotifier {
     }
   }
 
+  Future<void> stopScan() async {
+    _scanTimer?.cancel();
+    try {
+      await _method.invokeMethod('stopScan');
+    } catch (_) {}
+    if (phase == ConnectionPhase.scanning) {
+      phase = ConnectionPhase.disconnected;
+      notifyListeners();
+    }
+  }
+
+  Future<void> pairAndConnect(String id, {String? displayName}) async {
+    await stopScan();
+    await _method.invokeMethod('pair', {'id': id});
+    await _awaitConnectionFlow(id, displayName: displayName, silentOnFail: false);
+  }
+
+  Future<void> connectToDeviceId(
+    String id, {
+    String? displayName,
+    bool silentOnFail = false,
+  }) async {
+    await stopScan();
+    await _method.invokeMethod('connect', {'id': id});
+    await _awaitConnectionFlow(id, displayName: displayName, silentOnFail: silentOnFail);
+  }
+
+  Future<void> _awaitConnectionFlow(
+    String id, {
+    String? displayName,
+    required bool silentOnFail,
+  }) async {
+    statusError = null;
+    _silentConnect = silentOnFail;
+    phase = ConnectionPhase.connecting;
+    if (displayName != null && displayName.isNotEmpty) {
+      state.name = displayName;
+    }
+    notifyListeners();
+
+    _connectCompleter = Completer<void>();
+    Timer(const Duration(seconds: 12), () {
+      if (_connectCompleter != null && !_connectCompleter!.isCompleted) {
+        _connectCompleter!.completeError(TimeoutException('Hết thời gian kết nối'));
+      }
+    });
+
+    try {
+      await _connectCompleter!.future;
+    } catch (e) {
+      if (!silentOnFail) {
+        statusError = 'Kết nối thất bại: $e';
+      }
+      _log('ERR', 'Connect timeout/fail: $e');
+      await disconnect(silent: true);
+    }
+  }
+
+  void _onNativeEvent(dynamic raw) {
+    if (raw is! Map) return;
+    final map = Map<String, dynamic>.from(raw);
+    final type = map['type'] as String?;
+
+    switch (type) {
+      case 'adapterState':
+        final st = map['state'] as String? ?? 'unknown';
+        _log('INFO', 'Bluetooth state: $st');
+        break;
+
+      case 'deviceFound':
+        _handleDeviceFound(map);
+        break;
+
+      case 'connected':
+        _handleNativeConnected(map);
+        break;
+
+      case 'data':
+        final bytes = (map['bytes'] as List?)?.cast<int>() ?? const <int>[];
+        if (bytes.isNotEmpty) _onBleData(bytes);
+        break;
+
+      case 'disconnected':
+        final msg = map['message'] as String? ?? '';
+        if (_connectCompleter != null && !_connectCompleter!.isCompleted) {
+          _connectCompleter!.completeError(Exception(msg.isNotEmpty ? msg : 'Ngắt kết nối'));
+        }
+        if (phase != ConnectionPhase.disconnected) {
+          _log('ERR', 'Ngắt kết nối${msg.isNotEmpty ? ': $msg' : ''}');
+          disconnect(silent: true);
+        }
+        break;
+
+      case 'error':
+        final msg = map['message'] as String? ?? 'Lỗi Bluetooth';
+        _log('ERR', msg);
+        if (!_silentConnect) {
+          statusError = msg;
+        }
+        if (_connectCompleter != null && !_connectCompleter!.isCompleted) {
+          _connectCompleter!.completeError(Exception(msg));
+        }
+        notifyListeners();
+        break;
+    }
+  }
+
+  void _handleDeviceFound(Map<String, dynamic> map) {
+    final id = map['id'] as String? ?? '';
+    if (id.isEmpty) return;
+    final advName = map['name'] as String? ?? '';
+    final rssi = (map['rssi'] as num?)?.toInt() ?? -60;
+    final paired = map['paired'] as bool? ?? false;
+    final companyId = (map['mfgCompanyId'] as num?)?.toInt() ?? 0;
+    final mfgBytes = (map['mfgBytes'] as List?)?.cast<int>() ?? const <int>[];
+    final uuids = (map['serviceUuids'] as List?)?.cast<String>() ?? const <String>[];
+
+    JieliAdvPacket? parsedAdv;
+    if (mfgBytes.isNotEmpty) {
+      parsedAdv = JieliAdvPacket.parse(companyId, mfgBytes);
+    }
+
+    final isEw85 = JieliAdvPacket.isPotentialEw85(
+      advName: advName,
+      manufacturerData: mfgBytes.isNotEmpty ? {companyId: mfgBytes} : const {},
+      serviceUuids: uuids,
+    );
+
+    final existing = discoveredDevices[id];
+    if (isEw85 ||
+        paired ||
+        showAllBleDevices ||
+        (rssi > -92 && advName.isNotEmpty) ||
+        existing != null) {
+      final resolvedName = advName.isNotEmpty
+          ? advName
+          : (existing?.name ?? (paired ? 'Đã ghép đôi ($id)' : 'BLE ($id)'));
+
+      final item = DiscoveredEw85(
+        id: id,
+        name: resolvedName,
+        rssi: rssi,
+        adv: parsedAdv ?? existing?.adv,
+        lastSeen: DateTime.now(),
+        isSystemPaired: paired || (existing?.isSystemPaired ?? false),
+      );
+      discoveredDevices[id] = item;
+
+      if (_autoConnectOnMatch &&
+          !_autoTriggered &&
+          phase != ConnectionPhase.connected &&
+          (id == savedDeviceId || isEw85)) {
+        _autoTriggered = true;
+        connectToDeviceId(id, displayName: item.name, silentOnFail: true);
+        return;
+      }
+
+      if (isEw85 && autoPopupEnabled && !_autoConnectOnMatch) {
+        _maybeShowDiscoveryPopup(item);
+      }
+      notifyListeners();
+    }
+  }
+
+  Future<void> _handleNativeConnected(Map<String, dynamic> map) async {
+    final id = map['id'] as String? ?? '';
+    final name = map['name'] as String? ?? '';
+    final transport = map['transport'] as String? ?? 'BLE';
+    final svcs = (map['services'] as List?)?.cast<String>() ?? const <String>[];
+
+    _connectedDeviceId = id;
+    if (name.isNotEmpty) state.name = name;
+    for (final s in svcs) {
+      _log('INFO', 'SVC $s');
+    }
+    _log('INFO', 'Đã mở kênh $transport tới $id');
+
+    if (_connectCompleter != null && !_connectCompleter!.isCompleted) {
+      _connectCompleter!.complete();
+    }
+
+    phase = ConnectionPhase.authenticating;
+    notifyListeners();
+
+    await _runJieliAuth();
+
+    phase = ConnectionPhase.connected;
+    demoMode = false;
+    await _savePairedDevice(id, state.name);
+    _log('INFO', 'Sẵn sàng điều khiển ${state.name}');
+    notifyListeners();
+
+    await refreshDeviceState();
+    _startPolling();
+  }
+
   void _maybeShowDiscoveryPopup(DiscoveredEw85 item) {
-    if (phase == ConnectionPhase.connected &&
-        _connectedDevice?.remoteId.str == item.device.remoteId.str) {
+    if (phase == ConnectionPhase.connected && _connectedDeviceId == item.id) {
       if (item.adv != null) {
         state.leftBattery = item.adv!.leftBattery ?? state.leftBattery;
         state.rightBattery = item.adv!.rightBattery ?? state.rightBattery;
@@ -536,14 +590,14 @@ class Ew85Controller extends ChangeNotifier {
     if (status == 0) return;
 
     final now = DateTime.now();
-    final sameDeviceRecently = _lastPopupDeviceId == item.device.remoteId.str &&
+    final sameDeviceRecently = _lastPopupDeviceId == item.id &&
         _lastPopupShownAt != null &&
         now.difference(_lastPopupShownAt!).inSeconds < 25 &&
         seq == _lastPopupSeq;
 
     if (!sameDeviceRecently && item.rssi >= -78) {
       popupCandidate = item;
-      _lastPopupDeviceId = item.device.remoteId.str;
+      _lastPopupDeviceId = item.id;
       _lastPopupSeq = seq;
       _lastPopupShownAt = now;
       if (item.adv != null) {
@@ -554,172 +608,6 @@ class Ew85Controller extends ChangeNotifier {
       isPopupVisible = true;
       _log('INFO', 'Pop-up phát hiện ${item.name} (${item.rssi} dBm)');
       notifyListeners();
-    }
-  }
-
-  Future<void> stopScan() async {
-    try {
-      await FlutterBluePlus.stopScan();
-    } catch (_) {}
-    if (phase == ConnectionPhase.scanning) {
-      phase = ConnectionPhase.disconnected;
-      notifyListeners();
-    }
-  }
-
-  Future<void> pairAndConnect(
-    BluetoothDevice device, {
-    String? displayName,
-  }) async {
-    if (Platform.isAndroid) {
-      try {
-        _log('INFO', 'Đang pair Bluetooth hệ thống (createBond)...');
-        await device.createBond();
-      } catch (e) {
-        _log('INFO', 'createBond note: $e');
-      }
-    }
-    await connectToDevice(device, displayName: displayName);
-  }
-
-  Future<void> connectToDevice(
-    BluetoothDevice device, {
-    String? displayName,
-    bool silentOnFail = false,
-  }) async {
-    await stopScan();
-    await disconnect(silent: true);
-
-    statusError = null;
-    phase = ConnectionPhase.connecting;
-    if (displayName != null && displayName.isNotEmpty) {
-      state.name = displayName;
-    }
-    notifyListeners();
-
-    try {
-      _log('INFO', 'Đang kết nối ${device.remoteId.str}...');
-      await device.connect(
-        timeout: const Duration(seconds: 12),
-        autoConnect: false,
-      );
-      _connectedDevice = device;
-
-      _connSub = device.connectionState.listen((s) {
-        if (s == BluetoothConnectionState.disconnected &&
-            phase != ConnectionPhase.disconnected) {
-          _handleUnexpectedDisconnect();
-        }
-      });
-
-      if (Platform.isAndroid) {
-        try {
-          await device.requestMtu(512);
-        } catch (e) {
-          _log('INFO', 'MTU negotiation skipped: $e');
-        }
-      }
-
-      final services = await device.discoverServices();
-      _logServices(services);
-      _findRcspCharacteristics(services);
-
-      if (_writeChar == null || _notifyChar == null) {
-        final foundUuids = services.map((s) => s.uuid.str).join(', ');
-        throw Exception(
-          'Không tìm thấy kênh điều khiển BLE (AE00). '
-          'Services thấy được: [$foundUuids]',
-        );
-      }
-
-      await _notifyChar!.setNotifyValue(true);
-      _notifySub = _notifyChar!.onValueReceived.listen(_onBleData);
-
-      phase = ConnectionPhase.authenticating;
-      notifyListeners();
-
-      await _runJieliAuth();
-
-      phase = ConnectionPhase.connected;
-      demoMode = false;
-      final effectiveName =
-          (displayName != null && displayName.isNotEmpty) ? displayName : state.name;
-      await _savePairedDevice(device, effectiveName);
-
-      _log('INFO', 'Đã kết nối & lưu thiết bị: $effectiveName');
-      notifyListeners();
-
-      await refreshDeviceState();
-      _startPolling();
-    } catch (e) {
-      if (!silentOnFail) {
-        statusError = 'Kết nối thất bại: $e';
-      }
-      _log('ERR', 'Kết nối thất bại: $e');
-      await disconnect(silent: true);
-    }
-  }
-
-  void _logServices(List<BluetoothService> services) {
-    for (final s in services) {
-      final chars = s.characteristics
-          .map((c) =>
-              '${c.uuid.str}(W:${c.properties.write},WNR:${c.properties.writeWithoutResponse},N:${c.properties.notify})')
-          .join(', ');
-      _log('INFO', 'SVC ${s.uuid.str}: $chars');
-    }
-  }
-
-  void _findRcspCharacteristics(List<BluetoothService> services) {
-    _writeChar = null;
-    _notifyChar = null;
-
-    for (final s in services) {
-      final uuid = s.uuid.str.toLowerCase();
-      if (uuid.contains('ae00')) {
-        for (final c in s.characteristics) {
-          final cu = c.uuid.str.toLowerCase();
-          if (cu.contains('ae01')) _writeChar = c;
-          if (cu.contains('ae02')) _notifyChar = c;
-        }
-      }
-    }
-
-    if (_writeChar == null || _notifyChar == null) {
-      const preferredServices = ['ae30', 'fe00', 'ff00', 'ffe0', 'fd00'];
-      for (final s in services) {
-        final su = s.uuid.str.toLowerCase();
-        if (preferredServices.any(su.contains)) {
-          for (final c in s.characteristics) {
-            if (_writeChar == null &&
-                (c.properties.writeWithoutResponse || c.properties.write)) {
-              _writeChar = c;
-            }
-            if (_notifyChar == null &&
-                (c.properties.notify || c.properties.indicate)) {
-              _notifyChar = c;
-            }
-          }
-          if (_writeChar != null && _notifyChar != null) break;
-        }
-      }
-    }
-
-    if (_writeChar == null || _notifyChar == null) {
-      for (final s in services) {
-        final su = s.uuid.str.toLowerCase();
-        if (su.startsWith('00001800') || su.startsWith('00001801')) continue;
-        for (final c in s.characteristics) {
-          if (_writeChar == null &&
-              (c.properties.writeWithoutResponse || c.properties.write)) {
-            _writeChar = c;
-          }
-          if (_notifyChar == null &&
-              (c.properties.notify || c.properties.indicate)) {
-            _notifyChar = c;
-          }
-        }
-      }
     }
   }
 
@@ -765,7 +653,7 @@ class Ew85Controller extends ChangeNotifier {
           _writeRaw(JieliAuth.passPacket);
           _log('TX', 'AUTH PASS');
         } else {
-          _log('ERR', 'Auth key khác mặc định — bỏ qua auth để thử RCSP trực tiếp');
+          _log('ERR', 'Auth key khác mặc định — thử RCSP trực tiếp');
           _authPhase = 'done';
           _authTimer?.cancel();
           if (_authCompleter != null && !_authCompleter!.isCompleted) {
@@ -807,9 +695,7 @@ class Ew85Controller extends ChangeNotifier {
   }
 
   Future<void> _writeRaw(List<int> bytes) async {
-    if (_writeChar == null) return;
-    final withoutResponse = _writeChar!.properties.writeWithoutResponse;
-    await _writeChar!.write(bytes, withoutResponse: withoutResponse);
+    await _method.invokeMethod('write', {'bytes': bytes});
   }
 
   Future<void> sendFrame(Uint8List frame, {String? label}) async {
@@ -817,7 +703,7 @@ class Ew85Controller extends ChangeNotifier {
     if (demoMode && phase != ConnectionPhase.connected) {
       return;
     }
-    if (_writeChar == null) {
+    if (phase != ConnectionPhase.connected) {
       throw StateError('Chưa kết nối với tai nghe');
     }
     await _writeRaw(frame);
@@ -832,30 +718,19 @@ class Ew85Controller extends ChangeNotifier {
     });
   }
 
-  void _handleUnexpectedDisconnect() {
-    _log('ERR', 'Tai nghe đã ngắt kết nối');
-    disconnect(silent: true);
-  }
-
   Future<void> disconnect({bool silent = false}) async {
     _pollTimer?.cancel();
     _authTimer?.cancel();
     _findTimer?.cancel();
-    await _notifySub?.cancel();
-    await _connSub?.cancel();
-    _notifySub = null;
-    _connSub = null;
-    _writeChar = null;
-    _notifyChar = null;
     _parser.clear();
     _authPhase = 'idle';
+    _connectedDeviceId = null;
     isFindingLeft = false;
     isFindingRight = false;
 
     try {
-      await _connectedDevice?.disconnect();
+      await _method.invokeMethod('disconnect');
     } catch (_) {}
-    _connectedDevice = null;
 
     if (!silent) {
       _log('INFO', 'Đã ngắt kết nối');
@@ -1064,12 +939,11 @@ class Ew85Controller extends ChangeNotifier {
 
   @override
   void dispose() {
+    _scanTimer?.cancel();
     _pollTimer?.cancel();
     _authTimer?.cancel();
     _findTimer?.cancel();
-    _scanSub?.cancel();
-    _connSub?.cancel();
-    _notifySub?.cancel();
+    _eventSub?.cancel();
     super.dispose();
   }
 }

@@ -39,6 +39,7 @@ class _BleScanSheetState extends State<BleScanSheet> {
             return b.rssi.compareTo(a.rssi);
           });
         final scanning = widget.controller.phase == ConnectionPhase.scanning;
+        final audioRoute = widget.controller.activeAudioRouteName;
 
         return Container(
           decoration: const BoxDecoration(
@@ -106,9 +107,12 @@ class _BleScanSheetState extends State<BleScanSheet> {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: const Color(0xFFE5E7EB)),
                   ),
-                  child: const Text(
-                    'Chọn tai nghe một lần để lưu thiết bị. Những lần sau khi mở app Aether sẽ tự động kết nối.',
-                    style: TextStyle(fontSize: 12.5, color: Color(0xFF4B5563)),
+                  child: Text(
+                    audioRoute != null && audioRoute.isNotEmpty
+                        ? 'Đang phát âm thanh qua "$audioRoute". Nếu chưa thấy ở dưới, mở nắp hộp sạc hoặc ngắt kết nối Bluetooth tạm thời rồi quét lại.'
+                        : 'Chọn tai nghe một lần để lưu thiết bị. Những lần sau khi mở app Aether sẽ tự động kết nối.',
+                    style: const TextStyle(
+                        fontSize: 12.5, color: Color(0xFF4B5563)),
                   ),
                 ),
                 SwitchListTile(
@@ -153,7 +157,7 @@ class _BleScanSheetState extends State<BleScanSheet> {
                               Text(
                                 scanning
                                     ? 'Đang tìm tai nghe đã ghép đôi & BLE...'
-                                    : 'Chưa tìm thấy thiết bị. Mở nắp hộp sạc hoặc bật "Hiện tất cả BLE" rồi bấm Quét lại.',
+                                    : 'Chưa tìm thấy thiết bị. Hãy mở nắp hộp sạc hoặc bật "Hiện tất cả BLE" rồi bấm Quét lại.',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   fontSize: 13,
@@ -215,7 +219,7 @@ class _BleScanSheetState extends State<BleScanSheet> {
                                 onPressed: () async {
                                   Navigator.pop(context);
                                   await widget.controller.pairAndConnect(
-                                    d.device,
+                                    d.id,
                                     displayName: d.name,
                                   );
                                 },
@@ -254,6 +258,6 @@ class _BleScanSheetState extends State<BleScanSheet> {
         (adv.leftBattery != null || adv.rightBattery != null)) {
       return '${prefix}L ${adv.leftBattery?.level ?? '--'}% • R ${adv.rightBattery?.level ?? '--'}% • Hộp ${adv.caseBattery?.level ?? '--'}% (${d.rssi} dBm)';
     }
-    return '$prefix${d.device.remoteId.str} • ${d.rssi} dBm';
+    return '$prefix${d.id} • ${d.rssi} dBm';
   }
 }
