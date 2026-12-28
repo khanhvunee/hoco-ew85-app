@@ -88,11 +88,15 @@ class Ew85Controller extends ChangeNotifier {
   ConnectionPhase phase = ConnectionPhase.disconnected;
   bool demoMode = false;
   bool autoPopupEnabled = true;
+  bool autoConnectEnabled = true;
   bool useVendorAncFallback = false;
   bool showAllBleDevices = false;
+  bool isAutoConnecting = false;
   String? statusError;
+  String? savedDeviceId;
+  String? savedDeviceName;
 
-  final Ew85DeviceState state = Ew85DeviceState();
+  final Ew85DeviceState state = Ew85DeviceState(name: 'Chưa kết nối');
   final Map<String, DiscoveredEw85> discoveredDevices = {};
   DiscoveredEw85? popupCandidate;
   bool isPopupVisible = false;
@@ -123,18 +127,31 @@ class Ew85Controller extends ChangeNotifier {
   List<int> savedCustomEq = List<int>.filled(10, 0);
 
   Ew85Controller() {
-    _loadPrefs();
+    _init();
   }
 
   bool get isReady => demoMode || phase == ConnectionPhase.connected;
 
   String? get connectedDeviceId => _connectedDevice?.remoteId.str;
 
+  Future<void> _init() async {
+    await _loadPrefs();
+    if (!demoMode && autoConnectEnabled) {
+      await autoConnectOnLaunch();
+    }
+  }
+
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     autoPopupEnabled = prefs.getBool('auto_popup') ?? true;
+    autoConnectEnabled = prefs.getBool('auto_connect') ?? true;
     demoMode = prefs.getBool('demo_mode') ?? false;
     useVendorAncFallback = prefs.getBool('vendor_anc') ?? false;
+    savedDeviceId = prefs.getString('saved_device_id');
+    savedDeviceName = prefs.getString('saved_device_name');
+    if (savedDeviceName != null && savedDeviceName!.isNotEmpty) {
+      state.name = savedDeviceName!;
+    }
     final eqStr = prefs.getString('custom_eq');
     if (eqStr != null) {
       final parsed = eqStr
@@ -155,8 +172,27 @@ class Ew85Controller extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _savePairedDevice(BluetoothDevice device, String name) async {
+    savedDeviceId = device.remoteId.str;
+    savedDeviceName = name;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saved_device_id', savedDeviceId!);
+    await prefs.setString('saved_device_name', name);
+  }
+
+  Future<void> forgetSavedDevice() async {
+    savedDeviceId = null;
+    savedDeviceName = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('saved_device_id');
+    await prefs.remove('saved_device_name');
+    await disconnect();
+    state.name = 'Chưa kết nối';
+    notifyListeners();
+  }
+
   void _populateDemoState() {
-    state.name = 'Hoco EW85';
+    state.name = savedDeviceName ?? 'Earbuds Pro';
     state.leftBattery = const BatterySlot(level: 92, isCharging: false);
     state.rightBattery = const BatterySlot(level: 88, isCharging: false);
     state.caseBattery = const BatterySlot(level: 75, isCharging: true);
@@ -173,8 +209,9 @@ class Ew85Controller extends ChangeNotifier {
     await prefs.setBool('demo_mode', enabled);
     if (enabled) {
       _populateDemoState();
-      _log('INFO', 'Đã bật chế độ Demo Hoco EW85');
+      _log('INFO', 'Đã bật chế độ Demo');
     } else {
+      state.name = savedDeviceName ?? 'Chưa kết nối';
       _log('INFO', 'Đã tắt chế độ Demo');
     }
     notifyListeners();
@@ -184,6 +221,13 @@ class Ew85Controller extends ChangeNotifier {
     autoPopupEnabled = enabled;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('auto_popup', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setAutoConnect(bool enabled) async {
+    autoConnectEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('auto_connect', enabled);
     notifyListeners();
   }
 
@@ -229,11 +273,10 @@ class Ew85Controller extends ChangeNotifier {
           statuses[Permission.bluetoothConnect]?.isGranted == true;
       final locOk = statuses[Permission.locationWhenInUse]?.isGranted == true;
 
-      // Android 12+ needs bluetoothScan + bluetoothConnect; Android <=11 relies on location
       final ok = (scanOk && connectOk) || locOk;
       if (!ok) {
         statusError =
-            'Vui lòng cấp quyền Bluetooth (Thiết bị lân cận) và Vị trí trong Cài đặt ứng dụng.';
+            'Vui lòng cấp quyền Bluetooth (Thiết bị lân cận) và Vị trí trong Cài đặt.';
         _log('ERR', statusError!);
         notifyListeners();
       }
@@ -255,17 +298,82 @@ class Ew85Controller extends ChangeNotifier {
     }
   }
 
+  /// Automatically reconnects to saved BLE device, paired/system devices,
+  /// or nearby JieLi/Hoco BLE peripherals on app launch.
+  Future<void> autoConnectOnLaunch() async {
+    if (phase == ConnectionPhase.connected || isAutoConnecting) return;
+    isAutoConnecting = true;
+    notifyListeners();
+
+    try {
+      final granted = await ensurePermissions();
+      if (!granted) return;
+
+      final adapterState = await _waitAdapterReady();
+      if (adapterState != BluetoothAdapterState.on) return;
+
+      // 1. Try saved peripheral ID directly first (fast path on iOS & Android)
+      if (savedDeviceId != null && savedDeviceId!.isNotEmpty) {
+        try {
+          _log('INFO', 'Tự kết nối thiết bị đã lưu: $savedDeviceId');
+          final savedDev = BluetoothDevice.fromId(savedDeviceId!);
+          await connectToDevice(
+            savedDev,
+            displayName: savedDeviceName,
+            silentOnFail: true,
+          );
+          if (phase == ConnectionPhase.connected) return;
+        } catch (e) {
+          _log('INFO', 'Direct saved connect failed: $e');
+        }
+      }
+
+      // 2. Check already-paired / system-connected devices
+      discoveredDevices.clear();
+      await _loadPairedAndSystemDevices();
+      final preferredPaired = discoveredDevices.values.where((d) {
+        if (savedDeviceId != null && d.device.remoteId.str == savedDeviceId) {
+          return true;
+        }
+        return JieliAdvPacket.isPotentialEw85(
+          advName: d.name,
+          manufacturerData: const {},
+          serviceUuids: const [],
+        );
+      }).toList();
+
+      for (final d in preferredPaired) {
+        await connectToDevice(
+          d.device,
+          displayName: d.name,
+          silentOnFail: true,
+        );
+        if (phase == ConnectionPhase.connected) return;
+      }
+
+      // 3. Background scan for up to 8s and auto-connect on match
+      await startScan(autoConnectMatch: true, scanSeconds: 8);
+    } finally {
+      isAutoConnecting = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> _loadPairedAndSystemDevices() async {
     try {
-      // iOS & Android: retrieve peripherals already connected to system audio/GATT
       final sys = await FlutterBluePlus.systemDevices([
         Guid(JieliUuids.serviceAe00),
-        Guid('00001800-0000-1000-8000-00805f9b34fb'),
+        Guid('0000ae30-0000-1000-8000-00805f9b34fb'),
+        Guid('0000fe00-0000-1000-8000-00805f9b34fb'),
+        Guid('0000ff00-0000-1000-8000-00805f9b34fb'),
+        Guid('0000180f-0000-1000-8000-00805f9b34fb'),
         Guid('0000180a-0000-1000-8000-00805f9b34fb'),
+        Guid('00001800-0000-1000-8000-00805f9b34fb'),
       ]);
       for (final d in sys) {
         final id = d.remoteId.str;
-        final name = d.platformName.isNotEmpty ? d.platformName : 'System BT ($id)';
+        final name =
+            d.platformName.isNotEmpty ? d.platformName : 'System BT ($id)';
         discoveredDevices[id] = DiscoveredEw85(
           device: d,
           name: name,
@@ -301,7 +409,10 @@ class Ew85Controller extends ChangeNotifier {
     }
   }
 
-  Future<void> startScan({bool backgroundForPopup = false}) async {
+  Future<void> startScan({
+    bool autoConnectMatch = false,
+    int scanSeconds = 12,
+  }) async {
     statusError = null;
     final granted = await ensurePermissions();
     if (!granted) return;
@@ -310,26 +421,26 @@ class Ew85Controller extends ChangeNotifier {
       final adapterState = await _waitAdapterReady();
       if (adapterState == BluetoothAdapterState.unauthorized) {
         statusError =
-            'App chưa được cấp quyền Bluetooth. Vào Cài đặt → Quyền riêng tư → Bluetooth để bật cho Hoco EW85.';
+            'App chưa được cấp quyền Bluetooth. Vào Cài đặt → Quyền riêng tư → Bluetooth để bật.';
         _log('ERR', statusError!);
         notifyListeners();
         return;
       }
       if (adapterState != BluetoothAdapterState.on) {
-        statusError =
-            'Bluetooth chưa sẵn sàng ($adapterState). Hãy bật Bluetooth trên điện thoại rồi thử lại.';
+        statusError = 'Bluetooth đang tắt. Hãy bật Bluetooth rồi thử lại.';
         _log('ERR', statusError!);
         notifyListeners();
         return;
       }
 
-      if (!backgroundForPopup && phase == ConnectionPhase.disconnected) {
+      if (phase == ConnectionPhase.disconnected) {
         phase = ConnectionPhase.scanning;
       }
       discoveredDevices.clear();
       await _loadPairedAndSystemDevices();
       notifyListeners();
 
+      var autoTriggered = false;
       await _scanSub?.cancel();
       _scanSub = FlutterBluePlus.scanResults.listen((results) {
         var changed = false;
@@ -373,7 +484,20 @@ class Ew85Controller extends ChangeNotifier {
             discoveredDevices[id] = item;
             changed = true;
 
-            if (isEw85 && autoPopupEnabled) {
+            if (autoConnectMatch &&
+                !autoTriggered &&
+                phase != ConnectionPhase.connected &&
+                (id == savedDeviceId || isEw85)) {
+              autoTriggered = true;
+              connectToDevice(
+                r.device,
+                displayName: item.name,
+                silentOnFail: true,
+              );
+              return;
+            }
+
+            if (isEw85 && autoPopupEnabled && !autoConnectMatch) {
               _maybeShowDiscoveryPopup(item);
             }
           }
@@ -382,7 +506,7 @@ class Ew85Controller extends ChangeNotifier {
       });
 
       await FlutterBluePlus.startScan(
-        timeout: const Duration(seconds: 12),
+        timeout: Duration(seconds: scanSeconds),
         androidScanMode: AndroidScanMode.lowLatency,
       );
     } catch (e) {
@@ -443,20 +567,26 @@ class Ew85Controller extends ChangeNotifier {
     }
   }
 
-  Future<void> pairAndConnectAndroid(BluetoothDevice device) async {
-    if (!Platform.isAndroid) return;
-    try {
-      _log('INFO', 'Đang yêu cầu Android pair (createBond)...');
-      await device.createBond();
-      _log('INFO', 'Đã gửi yêu cầu pair hệ thống');
-    } catch (e) {
-      _log('ERR', 'createBond: $e');
-      statusError = 'Không thể ghép đôi Bluetooth: $e';
-      notifyListeners();
+  Future<void> pairAndConnect(
+    BluetoothDevice device, {
+    String? displayName,
+  }) async {
+    if (Platform.isAndroid) {
+      try {
+        _log('INFO', 'Đang pair Bluetooth hệ thống (createBond)...');
+        await device.createBond();
+      } catch (e) {
+        _log('INFO', 'createBond note: $e');
+      }
     }
+    await connectToDevice(device, displayName: displayName);
   }
 
-  Future<void> connectToDevice(BluetoothDevice device, {String? displayName}) async {
+  Future<void> connectToDevice(
+    BluetoothDevice device, {
+    String? displayName,
+    bool silentOnFail = false,
+  }) async {
     await stopScan();
     await disconnect(silent: true);
 
@@ -470,7 +600,7 @@ class Ew85Controller extends ChangeNotifier {
     try {
       _log('INFO', 'Đang kết nối ${device.remoteId.str}...');
       await device.connect(
-        timeout: const Duration(seconds: 15),
+        timeout: const Duration(seconds: 12),
         autoConnect: false,
       );
       _connectedDevice = device;
@@ -497,8 +627,7 @@ class Ew85Controller extends ChangeNotifier {
       if (_writeChar == null || _notifyChar == null) {
         final foundUuids = services.map((s) => s.uuid.str).join(', ');
         throw Exception(
-          'Không tìm thấy kênh điều khiển RCSP (AE00/AE01/AE02). '
-          'Hãy ghép đôi Hoco EW85 trong Cài đặt Bluetooth trước nếu chưa pair. '
+          'Không tìm thấy kênh điều khiển BLE (AE00). '
           'Services thấy được: [$foundUuids]',
         );
       }
@@ -513,14 +642,20 @@ class Ew85Controller extends ChangeNotifier {
 
       phase = ConnectionPhase.connected;
       demoMode = false;
-      _log('INFO', 'Đã kết nối & xác thực thành công với ${state.name}');
+      final effectiveName =
+          (displayName != null && displayName.isNotEmpty) ? displayName : state.name;
+      await _savePairedDevice(device, effectiveName);
+
+      _log('INFO', 'Đã kết nối & lưu thiết bị: $effectiveName');
       notifyListeners();
 
       await refreshDeviceState();
       _startPolling();
     } catch (e) {
-      statusError = 'Kết nối thất bại: $e';
-      _log('ERR', statusError!);
+      if (!silentOnFail) {
+        statusError = 'Kết nối thất bại: $e';
+      }
+      _log('ERR', 'Kết nối thất bại: $e');
       await disconnect(silent: true);
     }
   }
@@ -539,7 +674,6 @@ class Ew85Controller extends ChangeNotifier {
     _writeChar = null;
     _notifyChar = null;
 
-    // 1. Standard JieLi RCSP (AE00 -> AE01/AE02)
     for (final s in services) {
       final uuid = s.uuid.str.toLowerCase();
       if (uuid.contains('ae00')) {
@@ -551,7 +685,6 @@ class Ew85Controller extends ChangeNotifier {
       }
     }
 
-    // 2. Alternative vendor audio control services (AE30, FE00, FF00, FFE0)
     if (_writeChar == null || _notifyChar == null) {
       const preferredServices = ['ae30', 'fe00', 'ff00', 'ffe0', 'fd00'];
       for (final s in services) {
@@ -572,7 +705,6 @@ class Ew85Controller extends ChangeNotifier {
       }
     }
 
-    // 3. Fallback: non-standard SIG services (skip 1800/1801)
     if (_writeChar == null || _notifyChar == null) {
       for (final s in services) {
         final su = s.uuid.str.toLowerCase();
@@ -686,7 +818,7 @@ class Ew85Controller extends ChangeNotifier {
       return;
     }
     if (_writeChar == null) {
-      throw StateError('Chưa kết nối với Hoco EW85');
+      throw StateError('Chưa kết nối với tai nghe');
     }
     await _writeRaw(frame);
   }
@@ -796,7 +928,7 @@ class Ew85Controller extends ChangeNotifier {
 
   Future<void> setEqBand(int index, int gainDb) async {
     if (index < 0 || index >= state.eqGains.length) return;
-    state.eqPresetIndex = 6; // Custom
+    state.eqPresetIndex = 6;
     state.eqGains[index] = gainDb.clamp(-12, 12);
     savedCustomEq = List<int>.from(state.eqGains);
     notifyListeners();

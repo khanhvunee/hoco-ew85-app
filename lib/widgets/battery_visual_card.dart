@@ -18,22 +18,30 @@ class BatteryVisualCard extends StatelessWidget {
     final s = controller.state;
     final connected = controller.phase == ConnectionPhase.connected;
     final ready = controller.isReady;
+    final statusText = connected
+        ? 'Đã kết nối'
+        : controller.isAutoConnecting ||
+                controller.phase == ConnectionPhase.connecting ||
+                controller.phase == ConnectionPhase.authenticating
+            ? 'Đang tự động kết nối...'
+            : controller.demoMode
+                ? 'Xem trước Demo'
+                : 'Chưa kết nối';
 
     return Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF172036), Color(0xFF0E1422)],
-        ),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: ready
-              ? const Color(0xFF00D2FF).withOpacity(0.32)
-              : Colors.white10,
-        ),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 20,
+            offset: Offset(0, 6),
+          ),
+        ],
       ),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       child: Column(
         children: [
           Row(
@@ -45,32 +53,24 @@ class BatteryVisualCard extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          width: 9,
-                          height: 9,
+                          width: 8,
+                          height: 8,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: connected
-                                ? const Color(0xFF10B981)
+                                ? const Color(0xFF16A34A)
                                 : controller.demoMode
-                                    ? const Color(0xFFF59E0B)
-                                    : Colors.white38,
+                                    ? const Color(0xFF111827)
+                                    : const Color(0xFF9CA3AF),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 7),
                         Text(
-                          connected
-                              ? 'Đã kết nối BLE'
-                              : controller.demoMode
-                                  ? 'Chế độ Demo'
-                                  : 'Chưa kết nối',
-                          style: TextStyle(
+                          statusText,
+                          style: const TextStyle(
                             fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: connected
-                                ? const Color(0xFF10B981)
-                                : controller.demoMode
-                                    ? const Color(0xFFF59E0B)
-                                    : Colors.white60,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF6B7280),
                           ),
                         ),
                       ],
@@ -81,26 +81,31 @@ class BatteryVisualCard extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        letterSpacing: -0.4,
+                        color: Color(0xFF111827),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       s.pid != null
-                          ? 'JL AC7003 • PID 0x${s.pid!.toRadixString(16).toUpperCase().padLeft(4, '0')}'
-                          : 'Chipset JL AC7003 • Bluetooth 5.4',
+                          ? 'Bluetooth Audio • ID 0x${s.pid!.toRadixString(16).toUpperCase().padLeft(4, '0')}'
+                          : 'Bluetooth 5.4 Audio',
                       style: const TextStyle(
                         fontSize: 12,
-                        color: Colors.white54,
+                        color: Color(0xFF9CA3AF),
                       ),
                     ),
                   ],
                 ),
               ),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF00D2FF).withOpacity(0.16),
-                  foregroundColor: const Color(0xFF00D2FF),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF111827),
+                  side: const BorderSide(color: Color(0xFFE5E7EB)),
+                  backgroundColor: const Color(0xFFF9FAFB),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 ),
@@ -108,14 +113,17 @@ class BatteryVisualCard extends StatelessWidget {
                     ? controller.refreshDeviceState
                     : onScanPressed,
                 icon: Icon(
-                  connected ? Icons.refresh_rounded : Icons.bluetooth_searching,
-                  size: 18,
+                  connected ? Icons.refresh_rounded : Icons.bluetooth_rounded,
+                  size: 17,
                 ),
-                label: Text(connected ? 'Làm mới' : 'Kết nối'),
+                label: Text(
+                  connected ? 'Làm mới' : 'Ghép đôi',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           SizedBox(
             height: 112,
             child: CustomPaint(
@@ -126,14 +134,13 @@ class BatteryVisualCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
                 child: _BatteryTile(
-                  title: 'Tai Trái (L)',
+                  title: 'Tai Trái',
                   slot: s.leftBattery,
-                  icon: Icons.earbuds_rounded,
                 ),
               ),
               const SizedBox(width: 10),
@@ -141,15 +148,13 @@ class BatteryVisualCard extends StatelessWidget {
                 child: _BatteryTile(
                   title: 'Hộp sạc',
                   slot: s.caseBattery,
-                  icon: Icons.battery_charging_full_rounded,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _BatteryTile(
-                  title: 'Tai Phải (R)',
+                  title: 'Tai Phải',
                   slot: s.rightBattery,
-                  icon: Icons.earbuds_rounded,
                 ),
               ),
             ],
@@ -163,69 +168,69 @@ class BatteryVisualCard extends StatelessWidget {
 class _BatteryTile extends StatelessWidget {
   final String title;
   final BatterySlot? slot;
-  final IconData icon;
 
   const _BatteryTile({
     required this.title,
     required this.slot,
-    required this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
     final pct = slot?.level;
     final charging = slot?.isCharging ?? false;
-    final color = pct == null
-        ? Colors.white30
-        : pct > 50
-            ? const Color(0xFF10B981)
-            : pct > 20
-                ? const Color(0xFFF59E0B)
-                : const Color(0xFFEF4444);
+    final barColor = pct == null
+        ? const Color(0xFFD1D5DB)
+        : pct <= 20
+            ? const Color(0xFFDC2626)
+            : const Color(0xFF111827);
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: const Color(0xFFF9FAFB),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
       ),
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 15, color: Colors.white60),
+              Text(
+                pct != null ? '$pct%' : '--%',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: pct != null
+                      ? const Color(0xFF111827)
+                      : const Color(0xFF9CA3AF),
+                ),
+              ),
               if (charging) ...[
                 const SizedBox(width: 3),
                 const Icon(Icons.bolt_rounded,
-                    size: 14, color: Color(0xFFFBBF24)),
+                    size: 15, color: Color(0xFF16A34A)),
               ],
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            pct != null ? '$pct%' : '--%',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: pct != null ? Colors.white : Colors.white38,
-            ),
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: pct != null ? pct / 100 : 0,
-              minHeight: 4,
-              backgroundColor: Colors.white12,
-              color: color,
+              minHeight: 3.5,
+              backgroundColor: const Color(0xFFE5E7EB),
+              color: barColor,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 7),
           Text(
             title,
-            style: const TextStyle(fontSize: 11, color: Colors.white60),
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF6B7280),
+            ),
           ),
         ],
       ),
@@ -233,7 +238,7 @@ class _BatteryTile extends StatelessWidget {
   }
 }
 
-/// Custom vector illustration of the Hoco EW85 semi-in-ear earbuds + charging case.
+/// Minimal pearl-white luxury illustration of TWS earbuds and charging case.
 class Ew85IllustrationPainter extends CustomPainter {
   final bool isConnected;
   final bool caseCharging;
@@ -248,54 +253,53 @@ class Ew85IllustrationPainter extends CustomPainter {
     final cx = size.width / 2;
     final cy = size.height / 2;
 
-    // Subtle ambient glow
-    final glowPaint = Paint()
-      ..color = (isConnected ? const Color(0xFF00D2FF) : Colors.white)
-          .withOpacity(isConnected ? 0.14 : 0.05)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 26);
-    canvas.drawCircle(Offset(cx, cy), 52, glowPaint);
+    // Soft ground shadow
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx, cy + 48), width: 150, height: 12),
+      Paint()
+        ..color = const Color(0x12000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+    );
 
-    // Charging case (center)
+    // Charging case (pearl white)
     final caseBody = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(cx, cy + 6), width: 72, height: 76),
+      Rect.fromCenter(center: Offset(cx, cy + 4), width: 72, height: 76),
       const Radius.circular(22),
     );
     final casePaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF2D3954), Color(0xFF192133)],
+        colors: [Color(0xFFFFFFFF), Color(0xFFF1F3F5)],
       ).createShader(caseBody.outerRect);
     canvas.drawRRect(caseBody, casePaint);
 
     final borderPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..color = Colors.white.withOpacity(0.22);
+      ..strokeWidth = 1.2
+      ..color = const Color(0xFFD1D5DB);
     canvas.drawRRect(caseBody, borderPaint);
 
     // Case lid seam
     canvas.drawLine(
-      Offset(cx - 35, cy - 12),
-      Offset(cx + 35, cy - 12),
+      Offset(cx - 35, cy - 14),
+      Offset(cx + 35, cy - 14),
       Paint()
-        ..color = Colors.black38
-        ..strokeWidth = 1.5,
+        ..color = const Color(0xFFE5E7EB)
+        ..strokeWidth = 1.2,
     );
 
-    // Case status LED
+    // Minimal status LED dot
     canvas.drawCircle(
-      Offset(cx, cy + 6),
-      3.5,
+      Offset(cx, cy + 5),
+      3,
       Paint()
         ..color = caseCharging
             ? const Color(0xFFF59E0B)
-            : (isConnected ? const Color(0xFF10B981) : const Color(0xFF00D2FF)),
+            : (isConnected ? const Color(0xFF16A34A) : const Color(0xFFD1D5DB)),
     );
 
-    // Left earbud
     _drawBud(canvas, Offset(cx - 66, cy - 4), isLeft: true);
-    // Right earbud
     _drawBud(canvas, Offset(cx + 66, cy - 4), isLeft: false);
   }
 
@@ -305,38 +309,31 @@ class Ew85IllustrationPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFFE2E8F0), Color(0xFF94A3B8)],
+        colors: [Color(0xFFFFFFFF), Color(0xFFE5E7EB)],
       ).createShader(Rect.fromCenter(center: pos, width: 32, height: 64));
 
-    // Stem
+    final strokePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..color = const Color(0xFFD1D5DB);
+
     final stem = RRect.fromRectAndRadius(
       Rect.fromLTWH(pos.dx - 4.5, pos.dy, 9, 44),
       const Radius.circular(4.5),
     );
     canvas.drawRRect(stem, budPaint);
+    canvas.drawRRect(stem, strokePaint);
 
-    // Earbud head (semi-in-ear)
     final headCenter = Offset(pos.dx + dir * 7, pos.dy - 4);
-    canvas.drawOval(
-      Rect.fromCenter(center: headCenter, width: 24, height: 22),
-      budPaint,
-    );
+    final headRect = Rect.fromCenter(center: headCenter, width: 24, height: 22);
+    canvas.drawOval(headRect, budPaint);
+    canvas.drawOval(headRect, strokePaint);
 
-    // Acoustic mesh accent
+    // Acoustic mesh
     canvas.drawCircle(
       Offset(headCenter.dx + dir * 5, headCenter.dy),
-      4,
-      Paint()..color = const Color(0xFF1E293B),
-    );
-
-    // Touch sensor indicator ring
-    canvas.drawCircle(
-      Offset(pos.dx, pos.dy + 10),
-      2.2,
-      Paint()
-        ..color = isConnected
-            ? const Color(0xFF00D2FF)
-            : Colors.black26,
+      3.8,
+      Paint()..color = const Color(0xFF374151),
     );
   }
 

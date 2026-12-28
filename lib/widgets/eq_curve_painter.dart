@@ -8,10 +8,9 @@ class EqCurvePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = Colors.white.withOpacity(0.08)
+      ..color = const Color(0xFFE5E7EB)
       ..strokeWidth = 1;
 
-    // Horizontal grid lines (-12, 0, +12)
     for (final ratio in [0.15, 0.5, 0.85]) {
       final y = size.height * ratio;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
@@ -23,7 +22,6 @@ class EqCurvePainter extends CustomPainter {
     final stepX = gains.length > 1 ? size.width / (gains.length - 1) : size.width;
     for (var i = 0; i < gains.length; i++) {
       final x = i * stepX;
-      // Map -12..+12 to 0.85..0.15
       final normalized = (12 - gains[i].clamp(-12, 12)) / 24.0;
       final y = size.height * (0.15 + normalized * 0.70);
       points.add(Offset(x, y));
@@ -48,27 +46,27 @@ class EqCurvePainter extends CustomPainter {
       ..close();
 
     final fillPaint = Paint()
-      ..shader = LinearGradient(
+      ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          const Color(0xFF00D2FF).withOpacity(0.32),
-          const Color(0xFF00D2FF).withOpacity(0.0),
+          Color(0x1C111827),
+          Color(0x00111827),
         ],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawPath(fillPath, fillPaint);
 
     final strokePaint = Paint()
-      ..color = const Color(0xFF00D2FF)
-      ..strokeWidth = 2.6
+      ..color = const Color(0xFF111827)
+      ..strokeWidth = 2.2
       ..style = PaintingStyle.stroke;
     canvas.drawPath(path, strokePaint);
 
-    final dotPaint = Paint()..color = Colors.white;
-    final dotRingPaint = Paint()..color = const Color(0xFF00D2FF);
+    final dotOuter = Paint()..color = const Color(0xFF111827);
+    final dotInner = Paint()..color = Colors.white;
     for (final p in points) {
-      canvas.drawCircle(p, 5, dotRingPaint);
-      canvas.drawCircle(p, 2.5, dotPaint);
+      canvas.drawCircle(p, 4.5, dotOuter);
+      canvas.drawCircle(p, 2.2, dotInner);
     }
   }
 

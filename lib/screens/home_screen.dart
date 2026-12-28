@@ -17,7 +17,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tabIndex = 0;
-  int _selectedEar = 1; // 1 = Left, 2 = Right
+  int _selectedEar = 1;
   LedScene _selectedLedScene = LedScene.connected;
   final TextEditingController _rawHexCtrl = TextEditingController();
 
@@ -44,56 +44,39 @@ class _HomeScreenState extends State<HomeScreen> {
         final ctrl = widget.controller;
 
         return Scaffold(
-          backgroundColor: const Color(0xFF0B0F19),
+          backgroundColor: const Color(0xFFF7F8FA),
           appBar: AppBar(
-            backgroundColor: const Color(0xFF0B0F19),
+            backgroundColor: const Color(0xFFF7F8FA),
             elevation: 0,
-            title: Row(
-              children: [
-                const Text(
-                  'Hoco EW85',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF00D2FF).withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'AC7003',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF00D2FF),
-                    ),
-                  ),
-                ),
-              ],
+            title: const Text(
+              'Aether',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.6,
+                color: Color(0xFF111827),
+              ),
             ),
             actions: [
               IconButton(
-                tooltip: 'Xem Pop-up Kết nối',
+                tooltip: 'Pop-up kết nối',
                 onPressed: ctrl.triggerPopupPreview,
-                icon: const Icon(Icons.bolt_rounded, color: Color(0xFF00D2FF)),
+                icon: const Icon(Icons.layers_outlined,
+                    color: Color(0xFF111827)),
               ),
               if (ctrl.phase == ConnectionPhase.connected)
                 IconButton(
                   tooltip: 'Ngắt kết nối',
                   onPressed: () => ctrl.disconnect(),
-                  icon: const Icon(Icons.link_off_rounded,
-                      color: Color(0xFFEF4444)),
+                  icon: const Icon(Icons.bluetooth_connected_rounded,
+                      color: Color(0xFF16A34A)),
                 )
               else
                 IconButton(
-                  tooltip: 'Quét BLE',
+                  tooltip: 'Ghép đôi BLE',
                   onPressed: _openScanSheet,
-                  icon: const Icon(Icons.bluetooth_searching_rounded),
+                  icon: const Icon(Icons.bluetooth_searching_rounded,
+                      color: Color(0xFF111827)),
                 ),
             ],
           ),
@@ -106,37 +89,44 @@ class _HomeScreenState extends State<HomeScreen> {
               _buildDeviceTab(ctrl),
             ],
           ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tabIndex,
-            backgroundColor: const Color(0xFF111827),
-            indicatorColor: const Color(0xFF00D2FF).withOpacity(0.18),
-            onDestinationSelected: (i) => setState(() => _tabIndex = i),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.tune_rounded),
-                selectedIcon:
-                    Icon(Icons.tune_rounded, color: Color(0xFF00D2FF)),
-                label: 'Điều khiển',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.equalizer_rounded),
-                selectedIcon:
-                    Icon(Icons.equalizer_rounded, color: Color(0xFF00D2FF)),
-                label: 'Equalizer',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.touch_app_rounded),
-                selectedIcon:
-                    Icon(Icons.touch_app_rounded, color: Color(0xFF00D2FF)),
-                label: 'Cảm ứng',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.earbuds_rounded),
-                selectedIcon:
-                    Icon(Icons.earbuds_rounded, color: Color(0xFF00D2FF)),
-                label: 'Thiết bị',
-              ),
-            ],
+          bottomNavigationBar: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+            ),
+            child: NavigationBar(
+              selectedIndex: _tabIndex,
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
+              indicatorColor: const Color(0xFFF3F4F6),
+              onDestinationSelected: (i) => setState(() => _tabIndex = i),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.tune_rounded, color: Color(0xFF9CA3AF)),
+                  selectedIcon:
+                      Icon(Icons.tune_rounded, color: Color(0xFF111827)),
+                  label: 'Điều khiển',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.equalizer_rounded, color: Color(0xFF9CA3AF)),
+                  selectedIcon:
+                      Icon(Icons.equalizer_rounded, color: Color(0xFF111827)),
+                  label: 'Equalizer',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.touch_app_outlined, color: Color(0xFF9CA3AF)),
+                  selectedIcon:
+                      Icon(Icons.touch_app_rounded, color: Color(0xFF111827)),
+                  label: 'Cảm ứng',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.earbuds_outlined, color: Color(0xFF9CA3AF)),
+                  selectedIcon:
+                      Icon(Icons.earbuds_rounded, color: Color(0xFF111827)),
+                  label: 'Thiết bị',
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -144,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // =========================================================================
-  // TAB 1: CONTROLS (Battery, ANC, Gains, Game Mode, Spatial, In-Ear, Mic)
+  // TAB 1: CONTROLS
   // =========================================================================
 
   Widget _buildControlsTab(Ew85Controller ctrl) {
@@ -162,14 +152,13 @@ class _HomeScreenState extends State<HomeScreen> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFEF4444).withOpacity(0.14),
+              color: const Color(0xFFFEF2F2),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                  color: const Color(0xFFEF4444).withOpacity(0.35)),
+              border: Border.all(color: const Color(0xFFFECACA)),
             ),
             child: Text(
               ctrl.statusError!,
-              style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 13),
+              style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12.5),
             ),
           ),
         if (!ctrl.isReady)
@@ -177,20 +166,22 @@ class _HomeScreenState extends State<HomeScreen> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFF00D2FF).withOpacity(0.10),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                  color: const Color(0xFF00D2FF).withOpacity(0.28)),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
             ),
             child: Row(
               children: [
                 const Icon(Icons.info_outline_rounded,
-                    color: Color(0xFF00D2FF), size: 18),
+                    color: Color(0xFF6B7280), size: 18),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Chưa kết nối tai nghe. Bấm "Kết nối" hoặc bật Demo để trải nghiệm.',
-                    style: TextStyle(fontSize: 12.5, color: Colors.white70),
+                    ctrl.savedDeviceId != null
+                        ? 'Đã lưu ${ctrl.savedDeviceName ?? "tai nghe"}. Mở nắp để tự kết nối.'
+                        : 'Chưa ghép đôi. Bấm "Ghép đôi" hoặc thử Demo.',
+                    style: const TextStyle(
+                        fontSize: 12.5, color: Color(0xFF4B5563)),
                   ),
                 ),
                 TextButton(
@@ -204,53 +195,58 @@ class _HomeScreenState extends State<HomeScreen> {
           controller: ctrl,
           onScanPressed: _openScanSheet,
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
-        // ANC / Noise Control
+        // Noise Control
         _SectionCard(
-          title: 'Kiểm soát tiếng ồn (ANC)',
+          title: 'Kiểm soát tiếng ồn',
           subtitle: s.ancMode.description,
           child: Column(
             children: [
-              Row(
-                children: AncMode.values.map((mode) {
-                  final active = s.ancMode == mode;
-                  final accent = mode == AncMode.anc
-                      ? const Color(0xFF10B981)
-                      : mode == AncMode.transparency
-                          ? const Color(0xFFF59E0B)
-                          : const Color(0xFF64748B);
-                  final icon = mode == AncMode.anc
-                      ? Icons.noise_control_off_rounded
-                      : mode == AncMode.transparency
-                          ? Icons.hearing_rounded
-                          : Icons.do_not_disturb_on_outlined;
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F4F6),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: AncMode.values.map((mode) {
+                    final active = s.ancMode == mode;
+                    final icon = mode == AncMode.anc
+                        ? Icons.noise_control_off_rounded
+                        : mode == AncMode.transparency
+                            ? Icons.hearing_rounded
+                            : Icons.do_not_disturb_on_outlined;
 
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
+                    return Expanded(
+                      child: GestureDetector(
                         onTap: () => _safeRun(() => ctrl.setAncMode(mode)),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           decoration: BoxDecoration(
-                            color: active
-                                ? accent.withOpacity(0.22)
-                                : Colors.white.withOpacity(0.04),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: active ? accent : Colors.white10,
-                              width: active ? 1.5 : 1,
-                            ),
+                            color: active ? Colors.white : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: active
+                                ? const [
+                                    BoxShadow(
+                                      color: Color(0x12000000),
+                                      blurRadius: 8,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
                           ),
                           child: Column(
                             children: [
-                              Icon(icon,
-                                  color: active ? accent : Colors.white54,
-                                  size: 24),
-                              const SizedBox(height: 6),
+                              Icon(
+                                icon,
+                                color: active
+                                    ? const Color(0xFF111827)
+                                    : const Color(0xFF9CA3AF),
+                                size: 22,
+                              ),
+                              const SizedBox(height: 5),
                               Text(
                                 mode == AncMode.anc
                                     ? 'Chống ồn'
@@ -259,30 +255,34 @@ class _HomeScreenState extends State<HomeScreen> {
                                         : 'Tắt',
                                 style: TextStyle(
                                   fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: active ? Colors.white : Colors.white60,
+                                  fontWeight: active
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: active
+                                      ? const Color(0xFF111827)
+                                      : const Color(0xFF6B7280),
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }).toList(),
+                ),
               ),
               if (showGainSliders) ...[
                 const SizedBox(height: 16),
                 _GainSliderRow(
-                  label: 'Mức độ Tai Trái',
+                  label: 'Mức độ Trái',
                   value: detail.leftCurrent.toDouble(),
                   max: detail.leftMax.toDouble(),
                   onChanged: (v) => _safeRun(() => ctrl.setAncGains(
                       s.ancMode, v.round(), detail.rightCurrent)),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 _GainSliderRow(
-                  label: 'Mức độ Tai Phải',
+                  label: 'Mức độ Phải',
                   value: detail.rightCurrent.toDouble(),
                   max: detail.rightMax.toDouble(),
                   onChanged: (v) => _safeRun(() => ctrl.setAncGains(
@@ -296,32 +296,29 @@ class _HomeScreenState extends State<HomeScreen> {
 
         // Audio & Smart Features
         _SectionCard(
-          title: 'Tính năng âm thanh & thông minh',
+          title: 'Âm thanh & Cảm biến',
           child: Column(
             children: [
               _FeatureSwitchTile(
-                icon: Icons.sports_esports_rounded,
-                iconColor: const Color(0xFF8B5CF6),
-                title: 'Chế độ chơi game (Low Latency)',
-                subtitle: 'Giảm độ trễ âm thanh khi chơi game / xem phim',
+                icon: Icons.sports_esports_outlined,
+                title: 'Chế độ chơi game',
+                subtitle: 'Độ trễ thấp khi chơi game hoặc xem phim',
                 value: s.gameMode,
                 onChanged: (v) => _safeRun(() => ctrl.setGameMode(v)),
               ),
-              const Divider(color: Colors.white10, height: 1),
+              const Divider(height: 1),
               _FeatureSwitchTile(
-                icon: Icons.surround_sound_rounded,
-                iconColor: const Color(0xFF00D2FF),
-                title: 'Âm thanh không gian (Spatial Audio)',
-                subtitle: 'Hiệu ứng âm trường vòm 3D rộng hơn',
+                icon: Icons.surround_sound_outlined,
+                title: 'Âm thanh không gian',
+                subtitle: 'Mở rộng âm trường vòm',
                 value: s.spatialAudio,
                 onChanged: (v) => _safeRun(() => ctrl.setSpatialAudio(v)),
               ),
-              const Divider(color: Colors.white10, height: 1),
+              const Divider(height: 1),
               _FeatureSwitchTile(
                 icon: Icons.sensors_rounded,
-                iconColor: const Color(0xFF10B981),
-                title: 'Phát hiện đeo tai (In-Ear Detect)',
-                subtitle: 'Tự động dừng nhạc khi tháo tai nghe',
+                title: 'Phát hiện đeo tai',
+                subtitle: 'Tự dừng nhạc khi tháo tai nghe',
                 value: s.inEarDetection,
                 onChanged: (v) => _safeRun(() => ctrl.setInEarDetection(v)),
               ),
@@ -333,24 +330,19 @@ class _HomeScreenState extends State<HomeScreen> {
         // Microphone Channel
         _SectionCard(
           title: 'Kênh Micro đàm thoại',
-          child: SegmentedButton<int>(
-            style: ButtonStyle(
-              backgroundColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.selected)) {
-                  return const Color(0xFF00D2FF).withOpacity(0.22);
-                }
-                return Colors.white.withOpacity(0.04);
-              }),
-              foregroundColor: WidgetStateProperty.all(Colors.white),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<int>(
+              style: _segmentedStyle(),
+              segments: const [
+                ButtonSegment(value: 1, label: Text('Tự động')),
+                ButtonSegment(value: 2, label: Text('Tai Trái')),
+                ButtonSegment(value: 3, label: Text('Tai Phải')),
+              ],
+              selected: {s.micChannel.clamp(1, 3)},
+              onSelectionChanged: (sel) =>
+                  _safeRun(() => ctrl.setMicChannel(sel.first)),
             ),
-            segments: const [
-              ButtonSegment(value: 1, label: Text('Tự động')),
-              ButtonSegment(value: 2, label: Text('Tai Trái')),
-              ButtonSegment(value: 3, label: Text('Tai Phải')),
-            ],
-            selected: {s.micChannel.clamp(1, 3)},
-            onSelectionChanged: (sel) =>
-                _safeRun(() => ctrl.setMicChannel(sel.first)),
           ),
         ),
       ],
@@ -369,8 +361,8 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
         _SectionCard(
-          title: 'Chế độ âm thanh (EQ)',
-          subtitle: '10 dải tần (-12 dB đến +12 dB) đồng bộ trực tiếp vào chip JL',
+          title: 'Equalizer',
+          subtitle: '10 dải tần (-12 dB đến +12 dB)',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -382,12 +374,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   return ChoiceChip(
                     label: Text(preset.name),
                     selected: selected,
-                    selectedColor: const Color(0xFF00D2FF),
-                    backgroundColor: Colors.white.withOpacity(0.06),
+                    showCheckmark: false,
+                    selectedColor: const Color(0xFF111827),
+                    backgroundColor: const Color(0xFFF3F4F6),
+                    side: BorderSide.none,
                     labelStyle: TextStyle(
-                      color:
-                          selected ? const Color(0xFF0B0F19) : Colors.white70,
+                      color: selected ? Colors.white : const Color(0xFF374151),
                       fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
                     ),
                     onSelected: (_) =>
                         _safeRun(() => ctrl.applyEqPreset(preset)),
@@ -396,13 +390,13 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 18),
               Container(
-                height: 150,
+                height: 148,
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  color: Colors.black26,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Colors.white10),
+                  color: const Color(0xFFF9FAFB),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
                 ),
                 child: CustomPaint(
                   painter: EqCurvePainter(gains: gains),
@@ -421,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: const TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF00D2FF),
+                              color: Color(0xFF111827),
                             ),
                           ),
                           Expanded(
@@ -429,9 +423,9 @@ class _HomeScreenState extends State<HomeScreen> {
                               quarterTurns: 3,
                               child: SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
-                                  trackHeight: 3,
+                                  trackHeight: 2.5,
                                   thumbShape: const RoundSliderThumbShape(
-                                      enabledThumbRadius: 7),
+                                      enabledThumbRadius: 6.5),
                                   overlayShape: const RoundSliderOverlayShape(
                                       overlayRadius: 12),
                                 ),
@@ -440,8 +434,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   min: -12,
                                   max: 12,
                                   divisions: 24,
-                                  activeColor: const Color(0xFF00D2FF),
-                                  inactiveColor: Colors.white12,
+                                  activeColor: const Color(0xFF111827),
+                                  inactiveColor: const Color(0xFFE5E7EB),
                                   onChanged: (v) => _safeRun(
                                       () => ctrl.setEqBand(i, v.round())),
                                 ),
@@ -452,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             Ew85Controller.eqBandLabels[i],
                             style: const TextStyle(
                               fontSize: 10,
-                              color: Colors.white54,
+                              color: Color(0xFF6B7280),
                             ),
                           ),
                         ],
@@ -461,14 +455,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   }),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
                   onPressed: () => _safeRun(
                       () => ctrl.applyEqPreset(Ew85Controller.eqPresets.first)),
                   icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('Đặt lại phẳng (0 dB)'),
+                  label: const Text('Đặt lại (0 dB)'),
                 ),
               ),
             ],
@@ -489,35 +483,22 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
         _SectionCard(
-          title: 'Tùy chỉnh thao tác cảm ứng',
-          subtitle: 'Chọn tai nghe để gán chức năng chạm 1, 2, 3 lần hoặc nhấn giữ',
+          title: 'Tùy chỉnh cảm ứng',
+          subtitle: 'Gán thao tác riêng cho từng bên tai nghe',
           child: Column(
             children: [
-              SegmentedButton<int>(
-                style: ButtonStyle(
-                  backgroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.selected)) {
-                      return const Color(0xFF00D2FF).withOpacity(0.22);
-                    }
-                    return Colors.white.withOpacity(0.04);
-                  }),
-                  foregroundColor: WidgetStateProperty.all(Colors.white),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<int>(
+                  style: _segmentedStyle(),
+                  segments: const [
+                    ButtonSegment(value: 1, label: Text('Tai Trái (L)')),
+                    ButtonSegment(value: 2, label: Text('Tai Phải (R)')),
+                  ],
+                  selected: {_selectedEar},
+                  onSelectionChanged: (sel) =>
+                      setState(() => _selectedEar = sel.first),
                 ),
-                segments: const [
-                  ButtonSegment(
-                    value: 1,
-                    icon: Icon(Icons.earbuds_rounded),
-                    label: Text('Tai Trái (L)'),
-                  ),
-                  ButtonSegment(
-                    value: 2,
-                    icon: Icon(Icons.earbuds_rounded),
-                    label: Text('Tai Phải (R)'),
-                  ),
-                ],
-                selected: {_selectedEar},
-                onSelectionChanged: (sel) =>
-                    setState(() => _selectedEar = sel.first),
               ),
               const SizedBox(height: 14),
               ...KeyAction.values.map((action) {
@@ -528,12 +509,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
-                        backgroundColor:
-                            const Color(0xFF00D2FF).withOpacity(0.14),
+                        backgroundColor: const Color(0xFFF3F4F6),
                         child: Text(
                           '${action.code}x',
                           style: const TextStyle(
-                            color: Color(0xFF00D2FF),
+                            color: Color(0xFF111827),
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
                           ),
@@ -542,21 +522,20 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: Text(
                         action.label,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: Color(0xFF111827),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       subtitle: Text(
                         currentFn.label,
-                        style: const TextStyle(color: Color(0xFF00D2FF)),
+                        style: const TextStyle(color: Color(0xFF6B7280)),
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded,
-                          color: Colors.white38),
+                          color: Color(0xFF9CA3AF)),
                       onTap: () =>
                           _pickKeyFunction(ctrl, _selectedEar, action, currentFn),
                     ),
-                    if (action != KeyAction.values.last)
-                      const Divider(color: Colors.white10, height: 1),
+                    if (action != KeyAction.values.last) const Divider(height: 1),
                   ],
                 );
               }),
@@ -575,7 +554,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ) async {
     final chosen = await showModalBottomSheet<KeyFunction>(
       context: context,
-      backgroundColor: const Color(0xFF141B2D),
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -591,23 +570,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white,
+                  color: Color(0xFF111827),
                 ),
               ),
             ),
-            const Divider(color: Colors.white12),
+            const Divider(),
             ...KeyFunction.values.map((fn) {
               final selected = fn == current;
               return ListTile(
                 title: Text(
                   fn.label,
                   style: TextStyle(
-                    color: selected ? const Color(0xFF00D2FF) : Colors.white,
+                    color: const Color(0xFF111827),
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
                 trailing: selected
-                    ? const Icon(Icons.check_rounded, color: Color(0xFF00D2FF))
+                    ? const Icon(Icons.check_rounded, color: Color(0xFF111827))
                     : null,
                 onTap: () => Navigator.pop(ctx, fn),
               );
@@ -622,7 +601,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // =========================================================================
-  // TAB 4: DEVICE SETTINGS, FIND MY, LED, RENAME, LAB
+  // TAB 4: DEVICE SETTINGS & LAB
   // =========================================================================
 
   Widget _buildDeviceTab(Ew85Controller ctrl) {
@@ -633,10 +612,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
-        // Find my earbuds
         _SectionCard(
-          title: 'Tìm tai nghe (Find My EW85)',
-          subtitle: 'Phát âm thanh bíp tần số cao để định vị tai nghe thất lạc',
+          title: 'Tìm tai nghe',
+          subtitle: 'Phát âm thanh định vị tai nghe khi thất lạc',
           child: Row(
             children: [
               Expanded(
@@ -667,34 +645,37 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Device customization
         _SectionCard(
           title: 'Cài đặt thiết bị',
           child: Column(
             children: [
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.edit_rounded, color: Color(0xFF00D2FF)),
+                leading: const Icon(Icons.edit_outlined,
+                    color: Color(0xFF111827)),
                 title: const Text('Đổi tên Bluetooth',
-                    style: TextStyle(color: Colors.white)),
+                    style: TextStyle(
+                        color: Color(0xFF111827), fontWeight: FontWeight.w600)),
                 subtitle: Text(s.name,
-                    style: const TextStyle(color: Colors.white60)),
+                    style: const TextStyle(color: Color(0xFF6B7280))),
                 trailing: const Icon(Icons.chevron_right_rounded,
-                    color: Colors.white38),
+                    color: Color(0xFF9CA3AF)),
                 onTap: () => _showRenameDialog(ctrl),
               ),
-              const Divider(color: Colors.white10, height: 1),
+              const Divider(height: 1),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.translate_rounded,
-                    color: Color(0xFF10B981)),
-                title: const Text('Ngôn ngữ giọng nói tai nghe',
-                    style: TextStyle(color: Colors.white)),
+                    color: Color(0xFF111827)),
+                title: const Text('Ngôn ngữ thông báo',
+                    style: TextStyle(
+                        color: Color(0xFF111827), fontWeight: FontWeight.w600)),
                 subtitle: Text(
-                  s.language == 'zh' ? 'Tiếng Trung (中文)' : 'Tiếng Anh (English)',
-                  style: const TextStyle(color: Colors.white60),
+                  s.language == 'zh' ? 'Tiếng Trung' : 'Tiếng Anh',
+                  style: const TextStyle(color: Color(0xFF6B7280)),
                 ),
                 trailing: SegmentedButton<String>(
+                  style: _segmentedStyle(),
                   segments: const [
                     ButtonSegment(value: 'en', label: Text('EN')),
                     ButtonSegment(value: 'zh', label: Text('ZH')),
@@ -704,47 +685,65 @@ class _HomeScreenState extends State<HomeScreen> {
                       _safeRun(() => ctrl.setLanguage(sel.first)),
                 ),
               ),
-              const Divider(color: Colors.white10, height: 1),
+              const Divider(height: 1),
               _FeatureSwitchTile(
-                icon: Icons.open_in_new_rounded,
-                iconColor: const Color(0xFF00D2FF),
-                title: 'Tự động hiện Pop-up khi mở nắp',
-                subtitle: 'Hiển thị cửa sổ pin & kết nối nhanh khi gần EW85',
+                icon: Icons.autorenew_rounded,
+                title: 'Tự động kết nối khi mở app',
+                subtitle: 'Ghi nhớ thiết bị BLE đã pair và tự nối lại',
+                value: ctrl.autoConnectEnabled,
+                onChanged: ctrl.setAutoConnect,
+              ),
+              const Divider(height: 1),
+              _FeatureSwitchTile(
+                icon: Icons.layers_outlined,
+                title: 'Pop-up kết nối nhanh',
+                subtitle: 'Hiển thị cửa sổ pin khi mở nắp tai nghe',
                 value: ctrl.autoPopupEnabled,
                 onChanged: ctrl.setAutoPopup,
               ),
-              const Divider(color: Colors.white10, height: 1),
+              const Divider(height: 1),
               _FeatureSwitchTile(
                 icon: Icons.settings_ethernet_rounded,
-                iconColor: const Color(0xFFF59E0B),
                 title: 'Chế độ ANC Vendor (0xF0)',
-                subtitle:
-                    'Bật nếu firmware EW85 dùng lệnh custom AA F0 D7 thay cho SysInfo',
+                subtitle: 'Dùng nếu firmware dùng lệnh AA F0 D7',
                 value: ctrl.useVendorAncFallback,
                 onChanged: ctrl.setVendorAncFallback,
               ),
-              const Divider(color: Colors.white10, height: 1),
+              const Divider(height: 1),
               _FeatureSwitchTile(
-                icon: Icons.science_rounded,
-                iconColor: const Color(0xFFA855F7),
-                title: 'Chế độ Demo (Xem trước giao diện)',
-                subtitle: 'Thử toàn bộ giao diện khi chưa cầm tai nghe',
+                icon: Icons.visibility_outlined,
+                title: 'Chế độ Demo',
+                subtitle: 'Xem trước giao diện không cần tai nghe',
                 value: ctrl.demoMode,
                 onChanged: ctrl.setDemoMode,
               ),
+              if (ctrl.savedDeviceId != null) ...[
+                const Divider(height: 1),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.link_off_rounded,
+                      color: Color(0xFFDC2626)),
+                  title: const Text('Quên thiết bị đã lưu',
+                      style: TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontWeight: FontWeight.w600)),
+                  subtitle: Text(ctrl.savedDeviceName ?? ctrl.savedDeviceId!,
+                      style: const TextStyle(color: Color(0xFF6B7280))),
+                  onTap: () => ctrl.forgetSavedDevice(),
+                ),
+              ],
             ],
           ),
         ),
         const SizedBox(height: 14),
 
-        // LED Settings
         _SectionCard(
           title: 'Đèn LED trạng thái',
           child: Column(
             children: [
               DropdownButtonFormField<LedScene>(
                 value: _selectedLedScene,
-                dropdownColor: const Color(0xFF1A2236),
+                dropdownColor: Colors.white,
                 decoration: const InputDecoration(
                   labelText: 'Trạng thái',
                   border: OutlineInputBorder(),
@@ -762,7 +761,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 12),
               DropdownButtonFormField<LedEffect>(
                 value: currentLedEffect,
-                dropdownColor: const Color(0xFF1A2236),
+                dropdownColor: Colors.white,
                 decoration: const InputDecoration(
                   labelText: 'Hiệu ứng đèn',
                   border: OutlineInputBorder(),
@@ -784,34 +783,42 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Reboot & Actions
         Row(
           children: [
             Expanded(
               child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF111827),
+                  side: const BorderSide(color: Color(0xFFE5E7EB)),
+                  backgroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
                 onPressed: ctrl.triggerPopupPreview,
-                icon: const Icon(Icons.bolt_rounded),
-                label: const Text('Test Pop-up'),
+                icon: const Icon(Icons.layers_outlined, size: 18),
+                label: const Text('Xem Pop-up'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFEF4444)),
+                  foregroundColor: const Color(0xFFDC2626),
+                  side: const BorderSide(color: Color(0xFFFECACA)),
+                  backgroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
                 onPressed: () => _safeRun(ctrl.rebootEarbuds),
-                icon: const Icon(Icons.restart_alt_rounded),
+                icon: const Icon(Icons.restart_alt_rounded, size: 18),
                 label: const Text('Khởi động lại'),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
 
-        // Raw RCSP Inspector
         _SectionCard(
-          title: 'BLE RCSP Console (Debug)',
-          subtitle: 'Gửi khung HEX trực tiếp qua AE01 & xem phản hồi AE02',
+          title: 'BLE Console',
+          subtitle: 'Gửi khung HEX & xem log kết nối',
           child: Column(
             children: [
               Row(
@@ -822,7 +829,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: const TextStyle(
                           fontFamily: 'monospace', fontSize: 12.5),
                       decoration: const InputDecoration(
-                        hintText: 'VD: FE DC BA C0 C1 00 05 01 FF FF FF FF EF',
+                        hintText: 'FE DC BA C0 C1 00 05 01 FF FF FF FF EF',
                         isDense: true,
                         border: OutlineInputBorder(),
                       ),
@@ -830,6 +837,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF111827),
+                    ),
                     onPressed: () =>
                         _safeRun(() => ctrl.sendRawHex(_rawHexCtrl.text)),
                     child: const Text('Gửi'),
@@ -842,8 +852,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Text(
                     '${ctrl.logs.length} sự kiện',
-                    style:
-                        const TextStyle(fontSize: 11.5, color: Colors.white54),
+                    style: const TextStyle(
+                        fontSize: 11.5, color: Color(0xFF6B7280)),
                   ),
                   TextButton(
                     onPressed: ctrl.clearLogs,
@@ -856,25 +866,26 @@ class _HomeScreenState extends State<HomeScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.black38,
+                  color: const Color(0xFFF9FAFB),
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
                 ),
                 child: ctrl.logs.isEmpty
                     ? const Center(
                         child: Text('Chưa có log BLE',
-                            style: TextStyle(color: Colors.white38)),
+                            style: TextStyle(color: Color(0xFF9CA3AF))),
                       )
                     : ListView.builder(
                         itemCount: ctrl.logs.length,
                         itemBuilder: (_, i) {
                           final entry = ctrl.logs[i];
                           final c = entry.direction == 'TX'
-                              ? const Color(0xFF00D2FF)
+                              ? const Color(0xFF1D4ED8)
                               : entry.direction == 'RX'
-                                  ? const Color(0xFF10B981)
+                                  ? const Color(0xFF15803D)
                                   : entry.direction == 'ERR'
-                                      ? const Color(0xFFEF4444)
-                                      : Colors.white60;
+                                      ? const Color(0xFFB91C1C)
+                                      : const Color(0xFF4B5563);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 4),
                             child: Text(
@@ -896,19 +907,37 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  ButtonStyle _segmentedStyle() {
+    return ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return const Color(0xFF111827);
+        }
+        return const Color(0xFFF9FAFB);
+      }),
+      foregroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return Colors.white;
+        }
+        return const Color(0xFF374151);
+      }),
+      side: WidgetStateProperty.all(
+        const BorderSide(color: Color(0xFFE5E7EB)),
+      ),
+    );
+  }
+
   Future<void> _showRenameDialog(Ew85Controller ctrl) async {
     final textCtrl = TextEditingController(text: ctrl.state.name);
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF141B2D),
+        backgroundColor: Colors.white,
         title: const Text('Đổi tên Bluetooth'),
         content: TextField(
           controller: textCtrl,
           maxLength: 28,
-          decoration: const InputDecoration(
-            hintText: 'Nhập tên mới (VD: Hoco EW85 Pro)',
-          ),
+          decoration: const InputDecoration(hintText: 'Nhập tên mới'),
         ),
         actions: [
           TextButton(
@@ -916,6 +945,8 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Text('Hủy'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF111827)),
             onPressed: () => Navigator.pop(ctx, textCtrl.text),
             child: const Text('Lưu'),
           ),
@@ -936,7 +967,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('$e'),
-          backgroundColor: const Color(0xFFEF4444),
+          backgroundColor: const Color(0xFF111827),
         ),
       );
     }
@@ -958,9 +989,16 @@ class _SectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF141B2D),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x06000000),
+            blurRadius: 16,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -969,16 +1007,16 @@ class _SectionCard extends StatelessWidget {
           Text(
             title,
             style: const TextStyle(
-              fontSize: 16,
+              fontSize: 15.5,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
+              color: Color(0xFF111827),
             ),
           ),
           if (subtitle != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
               subtitle!,
-              style: const TextStyle(fontSize: 12.5, color: Colors.white54),
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
             ),
           ],
           const SizedBox(height: 14),
@@ -991,7 +1029,6 @@ class _SectionCard extends StatelessWidget {
 
 class _FeatureSwitchTile extends StatelessWidget {
   final IconData icon;
-  final Color iconColor;
   final String title;
   final String subtitle;
   final bool value;
@@ -999,7 +1036,6 @@ class _FeatureSwitchTile extends StatelessWidget {
 
   const _FeatureSwitchTile({
     required this.icon,
-    required this.iconColor,
     required this.title,
     required this.subtitle,
     required this.value,
@@ -1011,23 +1047,23 @@ class _FeatureSwitchTile extends StatelessWidget {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       secondary: CircleAvatar(
-        backgroundColor: iconColor.withOpacity(0.16),
-        child: Icon(icon, color: iconColor, size: 20),
+        backgroundColor: const Color(0xFFF3F4F6),
+        child: Icon(icon, color: const Color(0xFF111827), size: 20),
       ),
       title: Text(
         title,
         style: const TextStyle(
-          color: Colors.white,
+          color: Color(0xFF111827),
           fontSize: 14.5,
           fontWeight: FontWeight.w600,
         ),
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(color: Colors.white54, fontSize: 12),
+        style: const TextStyle(color: Color(0xFF6B7280), fontSize: 12),
       ),
       value: value,
-      activeColor: const Color(0xFF00D2FF),
+      activeColor: const Color(0xFF111827),
       onChanged: onChanged,
     );
   }
@@ -1052,10 +1088,10 @@ class _GainSliderRow extends StatelessWidget {
     return Row(
       children: [
         SizedBox(
-          width: 112,
+          width: 100,
           child: Text(
             label,
-            style: const TextStyle(fontSize: 12.5, color: Colors.white70),
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFF4B5563)),
           ),
         ),
         Expanded(
@@ -1063,7 +1099,8 @@ class _GainSliderRow extends StatelessWidget {
             value: value.clamp(0, safeMax),
             min: 0,
             max: safeMax,
-            activeColor: const Color(0xFF00D2FF),
+            activeColor: const Color(0xFF111827),
+            inactiveColor: const Color(0xFFE5E7EB),
             onChanged: onChanged,
           ),
         ),
@@ -1075,7 +1112,7 @@ class _GainSliderRow extends StatelessWidget {
             style: const TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
+              color: Color(0xFF111827),
             ),
           ),
         ),
@@ -1097,30 +1134,29 @@ class _FindButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton.tonal(
-      style: FilledButton.styleFrom(
-        backgroundColor: active
-            ? const Color(0xFFEF4444).withOpacity(0.24)
-            : Colors.white.withOpacity(0.06),
-        foregroundColor: active ? const Color(0xFFFCA5A5) : Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: active ? const Color(0xFFEF4444) : Colors.white10,
-          ),
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        backgroundColor:
+            active ? const Color(0xFF111827) : const Color(0xFFF9FAFB),
+        foregroundColor: active ? Colors.white : const Color(0xFF111827),
+        side: BorderSide(
+          color: active ? const Color(0xFF111827) : const Color(0xFFE5E7EB),
         ),
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       onPressed: onTap,
       child: Column(
         children: [
           Icon(
-            active ? Icons.volume_up_rounded : Icons.notifications_active_outlined,
+            active
+                ? Icons.volume_up_rounded
+                : Icons.notifications_none_rounded,
             size: 20,
           ),
           const SizedBox(height: 4),
           Text(
-            active ? 'Dừng ($label)' : label,
+            active ? 'Dừng' : label,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ],

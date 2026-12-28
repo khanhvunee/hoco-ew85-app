@@ -1,4 +1,4 @@
-name: Build Hoco EW85 (Android & iOS)
+name: Build Aether (Android & iOS)
 
 on:
   push:
@@ -47,7 +47,7 @@ jobs:
 
       - name: Generate Android runner & configure BLE permissions
         run: |
-          flutter create --platforms=android --org com.hoco.ew85 --project-name hoco_ew85 .
+          flutter create --platforms=android --org com.aether.audio --project-name hoco_ew85 .
           python3 scripts/configure_platforms.py
           flutter pub get
 
@@ -57,13 +57,13 @@ jobs:
       - name: Prepare APK artifact
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/Hoco-EW85-Android.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/Aether-Android.apk
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hoco-EW85-Android-APK
-          path: dist/Hoco-EW85-Android.apk
+          name: Aether-Android-APK
+          path: dist/Aether-Android.apk
 
   build-ios:
     name: Build iOS IPA (Unsigned)
@@ -79,7 +79,7 @@ jobs:
 
       - name: Generate iOS runner & configure CoreBluetooth
         run: |
-          flutter create --platforms=ios --org com.hoco.ew85 --project-name hoco_ew85 .
+          flutter create --platforms=ios --org com.aether.audio --project-name hoco_ew85 .
           python3 scripts/configure_platforms.py
           flutter pub get
 
@@ -90,11 +90,11 @@ jobs:
         run: |
           mkdir -p dist Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -r -q dist/Hoco-EW85-iOS-unsigned.ipa Payload
+          zip -r -q dist/Aether-iOS-unsigned.ipa Payload
           rm -rf Payload
 
       - name: Upload iOS IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Hoco-EW85-iOS-IPA
-          path: dist/Hoco-EW85-iOS-unsigned.ipa
+          name: Aether-iOS-IPA
+          path: dist/Aether-iOS-unsigned.ipa

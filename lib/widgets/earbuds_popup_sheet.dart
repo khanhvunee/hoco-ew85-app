@@ -4,7 +4,7 @@ import '../protocol/jieli_rcsp.dart';
 import '../services/ew85_controller.dart';
 import 'battery_visual_card.dart';
 
-/// AirPods-style Connection Pop-up overlay for Hoco EW85.
+/// Clean minimalist white AirPods-style Connection Pop-up.
 class EarbudsPopupSheet extends StatelessWidget {
   final Ew85Controller controller;
 
@@ -14,8 +14,8 @@ class EarbudsPopupSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final candidate = controller.popupCandidate;
     final state = controller.state;
-    final isConnected = controller.phase == ConnectionPhase.connected ||
-        controller.demoMode;
+    final isConnected =
+        controller.phase == ConnectionPhase.connected || controller.demoMode;
     final displayName = candidate?.name ?? state.name;
 
     final leftBat = candidate?.adv?.leftBattery ??
@@ -29,7 +29,7 @@ class EarbudsPopupSheet extends StatelessWidget {
         const BatterySlot(level: 75, isCharging: false);
 
     return Material(
-      color: Colors.black54,
+      color: Colors.black38,
       child: SafeArea(
         child: Align(
           alignment: Alignment.bottomCenter,
@@ -37,11 +37,11 @@ class EarbudsPopupSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 360),
-              curve: Curves.easeOutBack,
+              duration: const Duration(milliseconds: 340),
+              curve: Curves.easeOutCubic,
               builder: (context, value, child) {
                 return Transform.translate(
-                  offset: Offset(0, (1 - value) * 80),
+                  offset: Offset(0, (1 - value) * 70),
                   child: Opacity(
                     opacity: value.clamp(0.0, 1.0),
                     child: child,
@@ -51,81 +51,57 @@ class EarbudsPopupSheet extends StatelessWidget {
               child: Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF1A2236), Color(0xFF101624)],
-                  ),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(28),
-                  border: Border.all(
-                    color: const Color(0xFF00D2FF).withOpacity(0.28),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
+                  boxShadow: const [
                     BoxShadow(
-                      color: const Color(0xFF00D2FF).withOpacity(0.18),
-                      blurRadius: 32,
-                      spreadRadius: 2,
+                      color: Color(0x26000000),
+                      blurRadius: 36,
+                      offset: Offset(0, 12),
                     ),
                   ],
                 ),
-                padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
+                padding: const EdgeInsets.fromLTRB(22, 16, 22, 22),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF00D2FF).withOpacity(0.14),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.bluetooth_audio,
-                                  size: 14, color: Color(0xFF00D2FF)),
-                              SizedBox(width: 5),
-                              Text(
-                                'POP-UP KẾT NỐI',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.8,
-                                  color: Color(0xFF00D2FF),
-                                ),
-                              ),
-                            ],
+                        const Text(
+                          'AETHER',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.4,
+                            color: Color(0xFF9CA3AF),
                           ),
                         ),
                         const Spacer(),
                         IconButton(
                           onPressed: controller.dismissPopup,
                           icon: const Icon(Icons.close_rounded,
-                              color: Colors.white60),
+                              color: Color(0xFF6B7280)),
                           visualDensity: VisualDensity.compact,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
                     Text(
                       displayName,
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        letterSpacing: -0.4,
+                        color: Color(0xFF111827),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       isConnected
-                          ? 'Đã kết nối • JL AC7003 BT 5.4'
-                          : 'Phát hiện tai nghe gần bạn (${candidate?.rssi ?? -48} dBm)',
+                          ? 'Đã kết nối sẵn sàng'
+                          : 'Phát hiện thiết bị gần bạn (${candidate?.rssi ?? -48} dBm)',
                       style: const TextStyle(
                         fontSize: 12.5,
-                        color: Colors.white60,
+                        color: Color(0xFF6B7280),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -143,9 +119,9 @@ class EarbudsPopupSheet extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        _PopupBatteryPill(label: 'Tai Trái (L)', slot: leftBat),
+                        _PopupBatteryPill(label: 'Tai Trái', slot: leftBat),
                         _PopupBatteryPill(label: 'Hộp sạc', slot: caseBat),
-                        _PopupBatteryPill(label: 'Tai Phải (R)', slot: rightBat),
+                        _PopupBatteryPill(label: 'Tai Phải', slot: rightBat),
                       ],
                     ),
                     if (isConnected) ...[
@@ -153,8 +129,8 @@ class EarbudsPopupSheet extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.06),
-                          borderRadius: BorderRadius.circular(16),
+                          color: const Color(0xFFF3F4F6),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         child: Row(
                           children: AncMode.values.map((m) {
@@ -168,9 +144,18 @@ class EarbudsPopupSheet extends StatelessWidget {
                                       const EdgeInsets.symmetric(vertical: 10),
                                   decoration: BoxDecoration(
                                     color: active
-                                        ? const Color(0xFF00D2FF)
+                                        ? Colors.white
                                         : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(10),
+                                    boxShadow: active
+                                        ? const [
+                                            BoxShadow(
+                                              color: Color(0x12000000),
+                                              blurRadius: 6,
+                                              offset: Offset(0, 2),
+                                            ),
+                                          ]
+                                        : null,
                                   ),
                                   child: Text(
                                     m == AncMode.anc
@@ -181,10 +166,12 @@ class EarbudsPopupSheet extends StatelessWidget {
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: active
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
                                       color: active
-                                          ? const Color(0xFF0B0F19)
-                                          : Colors.white70,
+                                          ? const Color(0xFF111827)
+                                          : const Color(0xFF6B7280),
                                     ),
                                   ),
                                 ),
@@ -200,8 +187,8 @@ class EarbudsPopupSheet extends StatelessWidget {
                       height: 50,
                       child: FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF00D2FF),
-                          foregroundColor: const Color(0xFF0B0F19),
+                          backgroundColor: const Color(0xFF111827),
+                          foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
@@ -209,7 +196,7 @@ class EarbudsPopupSheet extends StatelessWidget {
                         onPressed: () async {
                           if (!isConnected && candidate != null) {
                             controller.dismissPopup();
-                            await controller.connectToDevice(
+                            await controller.pairAndConnect(
                               candidate.device,
                               displayName: candidate.name,
                             );
@@ -218,12 +205,10 @@ class EarbudsPopupSheet extends StatelessWidget {
                           }
                         },
                         child: Text(
-                          isConnected
-                              ? 'Vào bảng điều khiển'
-                              : 'Kết nối với Hoco EW85',
+                          isConnected ? 'Xong' : 'Kết nối',
                           style: const TextStyle(
                             fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -247,11 +232,9 @@ class _PopupBatteryPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = slot.level > 50
-        ? const Color(0xFF10B981)
-        : slot.level > 20
-            ? const Color(0xFFF59E0B)
-            : const Color(0xFFEF4444);
+    final color = slot.level <= 20
+        ? const Color(0xFFDC2626)
+        : const Color(0xFF111827);
 
     return Column(
       children: [
@@ -259,12 +242,12 @@ class _PopupBatteryPill extends StatelessWidget {
           alignment: Alignment.center,
           children: [
             SizedBox(
-              width: 54,
-              height: 54,
+              width: 52,
+              height: 52,
               child: CircularProgressIndicator(
                 value: slot.level / 100,
-                strokeWidth: 4.5,
-                backgroundColor: Colors.white12,
+                strokeWidth: 3.5,
+                backgroundColor: const Color(0xFFE5E7EB),
                 color: color,
               ),
             ),
@@ -273,13 +256,13 @@ class _PopupBatteryPill extends StatelessWidget {
               children: [
                 if (slot.isCharging)
                   const Icon(Icons.bolt_rounded,
-                      size: 13, color: Color(0xFFFBBF24)),
+                      size: 13, color: Color(0xFF16A34A)),
                 Text(
                   '${slot.level}%',
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: Color(0xFF111827),
                   ),
                 ),
               ],
@@ -289,7 +272,11 @@ class _PopupBatteryPill extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           label,
-          style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF6B7280),
+          ),
         ),
       ],
     );

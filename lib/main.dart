@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'screens/home_screen.dart';
 import 'services/ew85_controller.dart';
@@ -6,17 +7,22 @@ import 'widgets/earbuds_popup_sheet.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const HocoEw85App());
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+  ));
+  runApp(const AetherAudioApp());
 }
 
-class HocoEw85App extends StatefulWidget {
-  const HocoEw85App({super.key});
+class AetherAudioApp extends StatefulWidget {
+  const AetherAudioApp({super.key});
 
   @override
-  State<HocoEw85App> createState() => _HocoEw85AppState();
+  State<AetherAudioApp> createState() => _AetherAudioAppState();
 }
 
-class _HocoEw85AppState extends State<HocoEw85App> {
+class _AetherAudioAppState extends State<AetherAudioApp> {
   late final Ew85Controller _controller;
 
   @override
@@ -33,18 +39,32 @@ class _HocoEw85AppState extends State<HocoEw85App> {
 
   @override
   Widget build(BuildContext context) {
+    const ink = Color(0xFF111827);
+    const canvas = Color(0xFFF7F8FA);
+
     return MaterialApp(
-      title: 'Hoco EW85',
+      title: 'Aether',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.dark,
-      darkTheme: ThemeData(
+      themeMode: ThemeMode.light,
+      theme: ThemeData(
         useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0B0F19),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF00D2FF),
-          brightness: Brightness.dark,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: canvas,
+        colorScheme: const ColorScheme.light(
+          primary: ink,
+          onPrimary: Colors.white,
+          secondary: Color(0xFF374151),
+          surface: Colors.white,
+          onSurface: ink,
+          outline: Color(0xFFE5E7EB),
         ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: canvas,
+          foregroundColor: ink,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+        ),
+        dividerColor: const Color(0xFFE5E7EB),
       ),
       home: AnimatedBuilder(
         animation: _controller,
