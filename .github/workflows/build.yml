@@ -68,7 +68,7 @@ jobs:
   build-ios:
     name: Build iOS IPA (Unsigned)
     needs: test
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
